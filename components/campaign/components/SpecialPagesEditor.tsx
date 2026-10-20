@@ -180,7 +180,13 @@ export const CoverPageCard: React.FC<{
               <input
                 type="text"
                 value={coverPage.coverImage || ''}
-                onChange={(e) => updateCover({ coverImage: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  updateCover({ 
+                    coverImage: val, 
+                    ...(val.trim() ? { enabled: true } : {}) 
+                  });
+                }}
                 placeholder="或粘贴网络图片 URL..."
                 className="w-full text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-amber-500"
               />
@@ -210,6 +216,19 @@ export const CoverPageCard: React.FC<{
                   </button>
                 )}
               </div>
+              <input
+                type="text"
+                value={coverPage.iconImage || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  updateCover({ 
+                    iconImage: val,
+                    ...(val.trim() ? { enabled: true } : {})
+                  });
+                }}
+                placeholder="或粘贴印章 / 图标网络 URL..."
+                className="w-full text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-amber-500"
+              />
             </div>
           </div>
 
@@ -585,6 +604,19 @@ export const CreditsPageCard: React.FC<{
               </button>
             )}
           </div>
+          <input
+            type="text"
+            value={creditsPage.backgroundImage || ''}
+            onChange={(e) => {
+              const val = e.target.value;
+              updateCredits({
+                backgroundImage: val,
+                ...(val.trim() ? { enabled: true } : {})
+              });
+            }}
+            placeholder="或粘贴致谢背景插画网络 URL..."
+            className="w-full text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-purple-500"
+          />
 
           <div>
             <label className="text-[11px] font-bold text-stone-500 block mb-1">致谢辞与鸣谢正文 (支持 Markdown)</label>
