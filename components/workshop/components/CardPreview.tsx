@@ -1406,7 +1406,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
     return tech ?? <Wrapper id={elementId || "card-preview"}>{content}{footer}</Wrapper>;
   }
   return <AdaptiveFace key={data.id} type={data.type} layout={layout} edit={onLayout} exportBack={exportBack}
-    name={data.name} art={data.workshopArt} cover={data.workshopBack}
+    name={data.name} art={data.workshopArt} cover={data.workshopBack} footerCount={tech ? 2 : 1}
     frame={nodes => tech ? React.cloneElement(tech, {}, nodes)
       : <Wrapper id={elementId || "card-preview"}>{nodes}</Wrapper>}>
     {tech ? tech.props.children : [content?.props.children, footer]}

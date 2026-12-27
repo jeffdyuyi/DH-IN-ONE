@@ -143,6 +143,7 @@ interface FaceProps {
   name: string
   art?: string
   cover?: string
+  footerCount: number
   exportBack?: boolean
   layout: CardLayout
   type: CardType
@@ -185,7 +186,7 @@ function divide(nodes:Map<number,React.ReactNode>,ids:number[],root:HTMLElement)
   return {at:Math.max(1,regions.indexOf(nearest)),rest:'',front:undefined}
 }
 
-export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, art, cover, name }: FaceProps) {
+export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, art, cover, name, footerCount }: FaceProps) {
   const container = useRef<HTMLDivElement>(null)
   const [reverse, setReverse] = useState(false)
   const [error, setError] = useState('')
@@ -206,6 +207,19 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
   const duplex = twoSides || decorate
   useEffect(()=>{if(!duplex)setReverse(false)},[duplex])
   const back = duplex && (manual || !!split || plan?.source===children || layout.continueBack===false || ids.length<2) && (exportBack ?? reverse)
+  const visible = ids.filter((i,j) => split ? (j>=split.at)===back : !manual || onBack(i) === back)
+  // Only anchor the trailing group. A manually reordered footer must stay in its chosen slot.
+  const footers = Array.from(nodes.keys()).slice(-footerCount)
+  const regionClass = (id:number) => {
+    const node = nodes.get(id)
+    return React.isValidElement<{className?:string}>(node) ? node.props.className?.split(' ') : undefined
+  }
+  let bottom = visible.length
+  while (bottom > 0) {
+    const id = visible[bottom - 1]
+    if (!footers.includes(id) && !regionClass(id)?.includes('mt-auto')) break
+    bottom--
+  }
   const theme = layout.theme ?? 'classic'
   const paper = theme==='custom' ? layout.paper??'#fffaf0' : theme==='neon'?'#081326':'#ffffff'
   const dark = [1,3,5].reduce((sum,i,j)=>sum+parseInt(paper.slice(i,i+2),16)*[.299,.587,.114][j],0)<140
@@ -296,9 +310,12 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
           <img src={art} className="w-full h-full object-cover" alt="插画"/>
         </div>}
         {split && back && <div data-region="续文"><h2>{name} · 续</h2>{split.rest && <Markdown text={split.rest}/>}</div>}
-        {ids.filter((i,j) => split ? (j>=split.at)===back : !manual || onBack(i) === back).map(i => {
+        {visible.map((i,index) => {
           const region = layout.regions?.[i]
+          const grow = regionClass(i)?.some(c => c === 'my-auto' || c === 'flex-grow' || c === 'flex-1')
           return <div key={i} data-region={i + 1} style={{height: region?.height,
+            marginTop: index === bottom ? 'auto' : undefined,
+            flexGrow: !region?.height && grow ? 1 : undefined,
             '--dh-size': region?.size ? region.size + 'px' : undefined} as React.CSSProperties}>{split?.rest && i===ids[split.at-1]?split.front:nodes.get(i)}</div>
         })}</>)}
       </div>

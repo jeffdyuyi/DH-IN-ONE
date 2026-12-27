@@ -12,6 +12,16 @@ export interface Announcement {
 
 export const announcements: Announcement[] = [
   {
+    id: "2026-12-27-workshop-footer",
+    date: "2026-12-27",
+    title: "卡牌工坊 V4.2 · 修复短卡底栏上移",
+    content: `
+短卡的制作者和归属信息恢复到底边，正文按模板利用中间的留白。赛博义体和外置装备的价格栏与署名栏也会保持相邻。
+
+已有卡牌无需重新导入。手动排序、锁定高度和正反面分配继续生效。
+`,
+  },
+  {
     id: "2026-12-27-workshop-optional-art",
     date: "2026-12-27",
     title: "卡牌工坊 V4.2 · 可选插画、分类图标与自定义卡背",
