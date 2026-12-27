@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { CardData, CardLayout, CardType } from '../types'
 import { cardWarnings, dimensions, defaults, fields, fitCard, layoutFields } from '../layout'
+import { TOOL_CONFIG } from '../constants'
+import { renderToolIcon } from '../icons'
+
 import { presets } from '../utils'
 import { ArtworkInput } from './ArtworkInput'
 import { Markdown } from './Markdown'
 import { flushSync } from 'react-dom'
 
+const nativeIcon = (type:CardType)=>type===CardType.CYBERWARE || type===CardType.EXTERNAL_GEAR
 type Edit = (next: CardLayout | undefined) => void
 const button = 'rounded border border-slate-400/50 px-2 py-1 hover:bg-sky-500/10 disabled:opacity-40'
 const input = 'w-16 rounded border border-slate-400/60 bg-transparent px-1'
@@ -60,6 +64,11 @@ export function LayoutControls({ data, edit, undo, blank, compare, artwork, mode
       <strong>卡牌用途</strong>
       <label><input type="radio" name="purpose" checked={!layout.printMode} onChange={()=>mode(false)}/> 电子卡牌</label>
       <label><input type="radio" name="purpose" checked={!!layout.printMode} onChange={()=>mode(true)}/> 实体印刷</label>
+      <div className="w-full flex flex-wrap gap-3">
+        {([['showArt','插画',true],['showIcon','分类图标',nativeIcon(data.type)],['showBack','装饰卡背',!!data.workshopBack]] as const).map(([key,title,fallback])=>
+          <label key={key}><input type="checkbox" checked={layout[key]??fallback} onChange={e=>edit({...layout,[key]:e.target.checked})}/> {title}</label>)}
+      </div>
+      <p>取消勾选保留图片和设置。无插画时不占位，未上传卡背时显示卡牌类型。规则续文优先。</p>
       <label>长文处理 <select className={button} value={layout.continueBack==null?'auto':layout.continueBack?'both':'one'}
         onChange={e=>edit({...layout,continueBack:e.target.value==='auto'?undefined:e.target.value==='both'})}>
         <option value="auto">自动续到背面</option><option value="both">优先双面</option><option value="one">保持单面</option>
@@ -84,12 +93,12 @@ export function LayoutControls({ data, edit, undo, blank, compare, artwork, mode
         </select>
       </div>}
       {(['workshopArt','workshopBack'] as const).map(key=><div className="flex items-center flex-wrap gap-2 my-2" key={key}>
-        <ArtworkInput label={key==='workshopArt'?'上传插画':'上传装饰卡背'} onChange={src=>artwork(key,src)}
+        <ArtworkInput back={key==='workshopBack'} label={key==='workshopArt'?'上传插画':'上传装饰卡背'} onChange={src=>artwork(key,src)}
           ratio={key==='workshopArt'?Math.max(60,(layout.width??base.width)-2*(layout.padding??base.padding)-12)/(layout.artHeight??base.artHeight)
           :dimensions(layout,data.type).width/dimensions(layout,data.type).height}/>
         {data[key] && <button className={button} onClick={()=>artwork(key)}>移除</button>}
       </div>)}
-      <p>本地裁剪压缩，原图上限 10 MB。规则背面优先于装饰卡背。</p>
+      <p>本地裁剪压缩，原图上限 10 MB。</p>
       {layout.printMode && <div className="flex gap-2 items-center flex-wrap py-2">
         <label><input type="checkbox" checked={!!layout.printSize} onChange={e=>edit({...layout,printSize:e.target.checked?{width:63,height:88}:undefined})}/> 指定成品尺寸（毫米）</label>
         {layout.printSize && (['width','height'] as const).map(k=><Numeric key={k} label={k==='width'?'成品宽':'成品高'} min={20} max={279}
@@ -114,7 +123,7 @@ export function LayoutControls({ data, edit, undo, blank, compare, artwork, mode
         })}
       </div>
       <div className="flex gap-2 flex-wrap">
-        <button className={button} onClick={() => edit({ version: 4,printMode:layout.printMode })}>还原自动排版</button>
+        <button className={button} onClick={() => edit({ version: 4,printMode:layout.printMode,showArt:layout.showArt,showIcon:layout.showIcon,showBack:layout.showBack })}>还原自动排版</button>
         <button className={button} onClick={() => {
           const name = prompt('本卡种的排版预设名称')?.trim()
           if (name && (!saved.has(name) || confirm('覆盖同名预设？'))) refresh({ name, layout })
@@ -193,8 +202,10 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
   const [plan,setPlan]=useState<{source:React.ReactNode;split?:ReturnType<typeof divide>}|null>(null)
   const split=plan?.source===children ? plan?.split : undefined
   const twoSides = manual || !!split
-  const duplex = twoSides || !!cover
-  const back = duplex && (manual || !!split || plan?.source===children || layout.continueBack===false) && (exportBack ?? reverse)
+  const decorate = layout.showBack ?? !!cover
+  const duplex = twoSides || decorate
+  useEffect(()=>{if(!duplex)setReverse(false)},[duplex])
+  const back = duplex && (manual || !!split || plan?.source===children || layout.continueBack===false || ids.length<2) && (exportBack ?? reverse)
   const theme = layout.theme ?? 'classic'
   const paper = theme==='custom' ? layout.paper??'#fffaf0' : theme==='neon'?'#081326':'#ffffff'
   const dark = [1,3,5].reduce((sum,i,j)=>sum+parseInt(paper.slice(i,i+2),16)*[.299,.587,.114][j],0)<140
@@ -216,12 +227,12 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
     const fullHeight=root.offsetHeight
     const overflow=layout.printMode ? !!fitCard(root,layout,type) : fullHeight>4800
     if(!layout.continueBack && !overflow){
-      if (cover) setPlan({source:children,split:undefined})
+      if (decorate) setPlan({source:children,split:undefined})
       return
     }
     const result=divide(nodes,ids,root)
-    if(result.rest || result.at<ids.length) setPlan({source:children,split:result})
-  },[children,layout,manual,split,type])
+    setPlan({source:children,split:result.rest || result.at<ids.length ? result : undefined})
+  },[children,layout,manual,split,type,decorate])
 
   React.useLayoutEffect(() => {
     const root = container.current?.firstElementChild as HTMLElement | null
@@ -261,6 +272,7 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
       .dh-face.themed [data-region] [data-card-title] {padding-top:1rem}
       .dh-face.lowink img {filter:grayscale(1)}
       .dh-face > [id] {width:var(--dh-width); min-height:var(--dh-height); padding:var(--dh-padding); overflow-wrap:anywhere}
+      .dh-face[data-cover] > [id] {padding:0}
       .dh-face[data-fixed] > [id] {height:var(--dh-height)}
       .dh-face [data-region] {min-width:0; flex-shrink:0; display:flex; flex-direction:column; margin-bottom:var(--dh-gap)}
       .dh-face [data-region]:last-child {margin-bottom:0}
@@ -271,13 +283,16 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
       .dh-face [data-region] img {object-position:var(--dh-position); transform-origin:var(--dh-position); transform:scale(var(--dh-zoom))}
       .dh-face [data-region="插画"] > img {margin:0}
     `}</style>
-    {twoSides && cover && <p>背面已有规则，装饰卡背已停用。</p>}
+    {twoSides && decorate && <p>背面已有规则，装饰卡背已停用。</p>}
     {duplex && <button className={button + ' mb-2'} onClick={() => setReverse(!reverse)}>
       当前{back ? '背面' : '正面'} · 翻面（{split?'下载正反两面':'仅导出当前面'}）</button>}
     <div className="overflow-auto max-w-full">
-      <div className={'dh-face w-fit mx-auto '+(theme==='classic'?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles} data-continued={split?true:undefined} data-duplex={duplex || undefined} data-rules={twoSides||undefined} data-fixed={layout.printMode || layout.fixed || undefined}>
-        {back && !twoSides && cover ? frame(<img className="absolute inset-0 w-full h-full object-cover" src={cover} alt="卡背"/>) : frame(<>
-        {art && !back && <div data-region="插画" style={{height:'var(--dh-fit-art,'+(layout.artHeight??140)+'px)',overflow:'hidden'}}>
+      <div className={'dh-face w-fit mx-auto '+(theme==='classic'?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles} data-cover={back && !twoSides && !!cover && layout.showBack===true || undefined} data-continued={split?true:undefined} data-duplex={duplex || undefined} data-rules={twoSides||undefined} data-fixed={layout.printMode || layout.fixed || undefined}>
+        {back && !twoSides ? frame(cover
+          ? <img className="absolute inset-0 w-full h-full" style={{objectFit:layout.showBack?'fill':'cover'}} src={cover} alt="卡背"/>
+          : <section className="absolute inset-4 flex items-center justify-center text-center border-4 border-double font-bold text-2xl" style={{background:paper,color:'var(--text)',borderColor:'var(--accent)'}}>{TOOL_CONFIG[type].label}</section>) : frame(<>
+        {layout.showIcon && !nativeIcon(type) && !back && <div data-region="分类图标" className="items-center">{renderToolIcon(type,{size:24})}</div>}
+        {layout.showArt!==false && art && !back && <div data-region="插画" style={{height:'var(--dh-fit-art,'+(layout.artHeight??140)+'px)',overflow:'hidden'}}>
           <img src={art} className="w-full h-full object-cover" alt="插画"/>
         </div>}
         {split && back && <div data-region="续文"><h2>{name} · 续</h2>{split.rest && <Markdown text={split.rest}/>}</div>}

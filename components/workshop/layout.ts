@@ -23,7 +23,7 @@ const optionalInt = (n: unknown, min: number, max: number) =>
   n === undefined || (typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max)
 
 export function validLayout(v: unknown): v is CardLayout {
-  if (record(v) && v.continueBack !== undefined && typeof v.continueBack !== 'boolean') return false
+  if (record(v) && ['continueBack','showArt','showIcon','showBack'].some(k=>v[k] !== undefined && typeof v[k] !== 'boolean')) return false
   if (record(v) && v.printMode !== undefined && typeof v.printMode !== 'boolean') return false
   if (!record(v) || v.version !== 4 || (v.fixed !== undefined && typeof v.fixed !== 'boolean')) return false
   if (v.theme !== undefined && (typeof v.theme !== 'string' || !['classic','clear','ink','neon','custom'].includes(v.theme))) return false
@@ -74,7 +74,7 @@ export function readCard(raw: unknown, newId: () => string): CardData {
 export function blankCard(type: CardType, id: string): CardData {
   const empty = Object.fromEntries(Object.entries(DEFAULT_VALUES[type]).map(([key, value]) =>
     [key, Array.isArray(value) ? [] : typeof value === 'boolean' ? false : '']))
-  return { ...empty, type, id, workshopLayout: { version: 4 } } as CardData
+  return { ...empty, type, id, workshopLayout: { version: 4, showBack:true } } as CardData
 }
 
 export function cardWarnings(data: CardData) {

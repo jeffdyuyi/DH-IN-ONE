@@ -1115,7 +1115,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
         {/* Header (含正方形 Icon 徽章) */}
         <div className="bg-[#FCEE0A] text-[#0D0D0D] p-3 px-4 relative shrink-0 flex items-center gap-3 shadow-sm">
           {/* 左侧正方形 Icon 徽章 */}
-          <div className="w-11 h-11 rounded-lg border-2 border-[#0D0D0D] bg-[#0D0D0D] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
+          {layout?.showIcon !== false && <div className="w-11 h-11 rounded-lg border-2 border-[#0D0D0D] bg-[#0D0D0D] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
             {d.icon ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={d.icon} alt={d.name || ''} className="w-full h-full object-cover" />
@@ -1125,7 +1125,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
                 <span className="text-[11px] font-black">{(d.name || '皮下').slice(2, 4) || (d.name || '元件').slice(0, 2)}</span>
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="flex-1 min-w-0">
             {tierVal ? (
@@ -1230,7 +1230,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
         {/* Header (含正方形 Icon 徽章与钛空冰青 Banner) */}
         <div className="bg-gradient-to-r from-sky-400 to-cyan-300 dark:from-[#00E5FF] dark:to-[#38BDF8] text-[#041A2E] dark:text-[#050B14] p-3 px-4 relative shrink-0 flex items-center gap-3 shadow-md">
           {/* 左侧正方形 Icon 徽章 */}
-          <div className="w-11 h-11 rounded-lg border-2 border-[#041A2E] bg-[#041A2E] dark:border-[#050B14] dark:bg-[#050B14] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
+          {layout?.showIcon !== false && <div className="w-11 h-11 rounded-lg border-2 border-[#041A2E] bg-[#041A2E] dark:border-[#050B14] dark:bg-[#050B14] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
             {d.icon ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={d.icon} alt={d.name || ''} className="w-full h-full object-cover" />
@@ -1240,7 +1240,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
                 <span className="text-[11px] font-black">{(d.name || '战备').slice(2, 4) || (d.name || '装备').slice(0, 2)}</span>
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="flex-1 min-w-0">
             {tierVal ? (

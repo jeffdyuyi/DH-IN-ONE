@@ -28,7 +28,7 @@ const uuid = () => Math.random().toString(36).substring(2, 9);
 export function CardWorkshopApp() {
   const [mode, setMode] = useState<'portal' | 'editor' | 'library'>('portal');
   const [currentTool, setCurrentTool] = useState<CardType>(CardType.WEAPON);
-  const [cardData, setCardData] = useState<CardData>({ ...DEFAULT_VALUES[CardType.WEAPON] as CardData, id: uuid(), workshopLayout: { version: 4 }, type: CardType.WEAPON });
+  const [cardData, setCardData] = useState<CardData>({ ...DEFAULT_VALUES[CardType.WEAPON] as CardData, id: uuid(), workshopLayout: { version: 4, showBack:true }, type: CardType.WEAPON });
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   
   // Library State
@@ -56,7 +56,7 @@ export function CardWorkshopApp() {
       const defaults = DEFAULT_VALUES[currentTool];
       const freshData = JSON.parse(JSON.stringify(defaults));
       setCardData({ 
-        ...freshData, workshopLayout: { version: 4 },
+        ...freshData, workshopLayout: { version: 4, showBack:true },
         id: uuid(), 
         type: currentTool 
       });
@@ -100,7 +100,7 @@ export function CardWorkshopApp() {
         const defaults = DEFAULT_VALUES[type];
         const freshData = JSON.parse(JSON.stringify(defaults));
         setCardData({ 
-          ...freshData, workshopLayout: { version: 4 },
+          ...freshData, workshopLayout: { version: 4, showBack:true },
           id: uuid(), 
           type 
         });
@@ -363,7 +363,9 @@ export function CardWorkshopApp() {
               <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 pb-24 lg:pb-8">
                 <div className="min-w-0 lg:col-span-7 space-y-6">
                   <LayoutControls mode={printing=>{setPreviousLayout(undefined);setCardData(switchMode(cardData,printing))}} key={cardData.id} data={cardData} edit={changeLayout}
-                    artwork={(key,src) => setCardData(old => ({ ...old, [key]:src }))}
+                    artwork={(key,src) => setCardData(old => ({ ...old, [key]:src,
+                      workshopLayout:key==='workshopBack' && old.workshopLayout && old.workshopLayout.showBack===undefined
+                        ? {...old.workshopLayout,showBack:true} : old.workshopLayout }))}
                     undo={previousLayout?.id === cardData.id ? () => {
                       setCardData({ ...cardData, workshopLayout: previousLayout.workshopLayout })
                       setPreviousLayout(undefined)

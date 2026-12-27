@@ -18,7 +18,7 @@ export function PrintOptions({options,change}:{options:Options;change:(o:Options
         <option value="long">双面 · 长边翻转</option><option value="short">双面 · 短边翻转</option><option value="single">仅正面</option>
       </select>
       <label><input type="checkbox" checked={options.marks} onChange={()=>change({...options,marks:!options.marks})}/> 裁切标记</label>
-      <ArtworkInput label="选择统一卡背" ratio={options.width>0&&options.height>0?options.width/options.height:63/88} onChange={cover=>change({...options,cover})}/>
+      <ArtworkInput back label="选择统一卡背" ratio={options.width>0&&options.height>0?options.width/options.height:63/88} onChange={cover=>change({...options,cover})}/>
       {options.cover && <button onClick={()=>change({...options,cover:''})}>清除统一卡背</button>}
     </div>
     <p>单位为毫米，单卡指定尺寸优先。卡面等比置于安全区，边缘颜色延展至出血线。规则背面优先，其次为统一卡背、单卡卡背。无背面时保留空位。</p>
@@ -71,7 +71,7 @@ export async function printPair(card:CardData,o:Options,mount:(back:boolean)=>HT
   let back:string|undefined
   if(o.flip!=='single') {
     if(holder?.dataset.rules) back=await raster(mount(true))
-    else if(o.cover) back=o.cover
+    else if(o.cover && card.workshopLayout?.showBack!==false) back=o.cover
     else if(holder?.dataset.duplex) back=await raster(mount(true))
   }
   return {id:card.id,width,height,front,back}

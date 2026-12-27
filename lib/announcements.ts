@@ -12,6 +12,18 @@ export interface Announcement {
 
 export const announcements: Announcement[] = [
   {
+    id: "2026-12-27-workshop-optional-art",
+    date: "2026-12-27",
+    title: "卡牌工坊 V4.2 · 可选插画、分类图标与自定义卡背",
+    content: `
+在「卡牌用途」下，可以分别开关插画、分类图标和装饰卡背。隐藏插画或图标后，正文会自动补位。重新勾选即可恢复图片和调整参数。
+
+新卡默认在背面显示卡牌类型。也可以上传自己的卡背，选择等比裁剪或整图拉伸。卡背默认使用 95% 质量的 WebP，调到 100% 可使用 PNG 无损编码。
+
+规则续文优先使用背面。关闭装饰卡背后，双面印刷仍会保留续文。
+`,
+  },
+  {
     id: "2026-09-09-campaign-editor-v3-visual-optimization",
     date: "2026-09-09",
     title: "【战役工作站】可视化积木流全面聚焦、DPCGL版权双向同步与全书目录实体生成优化！",

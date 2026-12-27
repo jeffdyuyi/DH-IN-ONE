@@ -36,6 +36,9 @@ export enum CardType {
 
 export interface CardLayout {
   printMode?: boolean;
+  showArt?: boolean;
+  showIcon?: boolean;
+  showBack?: boolean;
   continueBack?: boolean;
   version: 4;
   theme?: 'classic' | 'clear' | 'ink' | 'neon' | 'custom';
