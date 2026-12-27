@@ -5,10 +5,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CardType, CardData, LibraryItem } from './types';
 import { TOOL_CONFIG, DEFAULT_VALUES, TOOL_CATEGORIES, CATEGORY_CONFIG, CardCategory, CATEGORY_ORDER } from './constants';
-import { saveCardAsImage, copyImageToClipboard, loadDataFromImage, saveToLibrary, getLibrary, deleteFromLibrary } from './utils';
+import { saveCardAsImage, copyImageToClipboard, loadDataFromImage, saveToLibrary, deleteFromLibrary } from './utils';
 import { navigateToPage } from '@/lib/utils';
 import { TOOL_ICONS, renderToolIcon } from './icons';
 import CardPreview from './components/CardPreview';
+import { LayoutControls } from './components/LayoutControls';
+import { blankCard, readCard, switchMode } from './layout';
+import { readLibrary } from './library';
 import CardEditor from './components/CardEditor';
 import SidebarItem from './components/SidebarItem';
 import LibraryDetailModal from './components/LibraryDetailModal';
@@ -25,7 +28,7 @@ const uuid = () => Math.random().toString(36).substring(2, 9);
 export function CardWorkshopApp() {
   const [mode, setMode] = useState<'portal' | 'editor' | 'library'>('portal');
   const [currentTool, setCurrentTool] = useState<CardType>(CardType.WEAPON);
-  const [cardData, setCardData] = useState<CardData>({ ...DEFAULT_VALUES[CardType.WEAPON] as CardData, id: uuid(), type: CardType.WEAPON });
+  const [cardData, setCardData] = useState<CardData>({ ...DEFAULT_VALUES[CardType.WEAPON] as CardData, id: uuid(), workshopLayout: { version: 4 }, type: CardType.WEAPON });
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   
   // Library State
@@ -42,12 +45,18 @@ export function CardWorkshopApp() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [previousLayout, setPreviousLayout] = useState<Pick<CardData, 'id' | 'workshopLayout'>>()
+  const changeLayout = (layout: CardData['workshopLayout']) => {
+    setPreviousLayout({ id: cardData.id, workshopLayout: cardData.workshopLayout })
+    setCardData({ ...cardData, workshopLayout: layout })
+  }
+
   const handleResetCard = () => {
     if (confirm("确定要重置当前卡牌的数据为默认模板吗？未保存的更改将会丢失。")) {
       const defaults = DEFAULT_VALUES[currentTool];
       const freshData = JSON.parse(JSON.stringify(defaults));
       setCardData({ 
-        ...freshData,
+        ...freshData, workshopLayout: { version: 4 },
         id: uuid(), 
         type: currentTool 
       });
@@ -66,7 +75,7 @@ export function CardWorkshopApp() {
       selectTool(toolParam as CardType);
       setMode('editor');
     }
-    setLibrary(getLibrary());
+    void readLibrary().then(setLibrary).catch(error=>alert('卡库读取失败：'+String(error)));
     
     // Initial theme check (default dark)
     if (document.documentElement.classList.contains('dark')) {
@@ -91,7 +100,7 @@ export function CardWorkshopApp() {
         const defaults = DEFAULT_VALUES[type];
         const freshData = JSON.parse(JSON.stringify(defaults));
         setCardData({ 
-          ...freshData,
+          ...freshData, workshopLayout: { version: 4 },
           id: uuid(), 
           type 
         });
@@ -126,11 +135,22 @@ export function CardWorkshopApp() {
     }
   };
 
-  const performSave = (dataToSave: CardData) => {
-    saveToLibrary(dataToSave);
-    setLibrary(getLibrary());
+  const performSave = async (dataToSave: CardData) => {
+    const expected = library.find(item=>item.id===dataToSave.id)?.updatedAt ?? null
+    const result = await saveToLibrary(dataToSave,expected);
+    if (!result) {
+      alert("本地保存失败。请检查存储权限、剩余空间或其他窗口的修改。请先导出 JSON 备份。");
+      return;
+    }
+    setCardData(current => current === cardData ? dataToSave : current);
+    setLibrary(result.library);
     setShowSaveOptions(false);
     alert("已保存到本地库");
+    void result.synced.then(synced => {
+      if (!synced) {
+        alert(`「${dataToSave.name || '未命名卡牌'}」已保存到本地库，但公共卡牌库同步失败。请重新保存这张卡牌以重试同步。`);
+      }
+    });
   };
 
   const handleOverwrite = () => {
@@ -139,38 +159,37 @@ export function CardWorkshopApp() {
 
   const handleSaveAsNew = () => {
     const newData = { ...cardData, id: uuid() };
-    setCardData(newData);
     performSave(newData);
   };
 
   // --- Library Actions ---
 
   const handleEdit = (item: LibraryItem) => {
-    setCardData(item.data);
+    try {
+      setCardData(readCard(item.data, () => item.id || uuid()));
+      setPreviousLayout(undefined);
+    } catch (error) { alert(String(error)); return; }
     setCurrentTool(item.data.type);
     setSelectedLibItem(null);
     setMode('editor');
   };
 
   const handleCopyAsTemplate = (item: LibraryItem) => {
-    const newData = { 
-        ...item.data, 
-        id: uuid(),
-        name: `${item.data.name} (副本)`
-    };
-    setCardData(newData);
-    setCurrentTool(item.data.type);
-    setSelectedLibItem(null);
-    setMode('editor');
+    const id = uuid();
+    handleEdit({ ...item, id, data: { ...item.data, id, name: `${item.data.name} (副本)` } });
   };
 
-  const handleDeleteFromLibrary = (id: string) => {
-    if(confirm("确定删除此卡牌吗？")) {
-      deleteFromLibrary(id);
-      setLibrary(getLibrary());
+  const handleDeleteFromLibrary = async (id: string) => {
+    if (!confirm("确定从本地和公共卡库删除此卡？引用它的卡组将缺少此卡。")) return;
+    try {
+      const { remaining, synced } = await deleteFromLibrary(id);
+      setLibrary(remaining);
+      void synced.catch(() => alert('本地已删除，公共卡库删除失败。请检查公共卡库。'));
       if (selectedLibItem?.id === id) {
           setSelectedLibItem(null);
       }
+    } catch {
+      alert('删除未完成。请检查本地卡库数据与存储权限。');
     }
   };
 
@@ -179,41 +198,20 @@ export function CardWorkshopApp() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
     try {
-      if (file.name.toLowerCase().endsWith('.json') || file.type === 'application/json') {
-          const text = await file.text();
-          try {
-             const data = JSON.parse(text);
-             if (data && data.type && Object.values(CardType).includes(data.type)) {
-                setCardData(data);
-                setCurrentTool(data.type as CardType);
-                setMode('editor');
-             } else {
-                alert("无效的卡牌数据格式 (JSON)。");
-             }
-          } catch (e) {
-             alert("无法解析 JSON 文件。");
-          }
-          if (fileInputRef.current) fileInputRef.current.value = '';
-          return;
-      }
-
-      const data = await loadDataFromImage(file);
-      if (data) {
-        if (data.type && Object.values(CardType).includes(data.type)) {
-          setCardData(data);
-          setCurrentTool(data.type);
-          setMode('editor');
-        } else {
-          alert("图片中未发现有效的卡牌数据。");
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      alert("读取文件失败，请确保文件格式正确。");
+      const raw = file.name.toLowerCase().endsWith('.json') || file.type === 'application/json'
+        ? JSON.parse(await file.text()) : await loadDataFromImage(file);
+      const card = readCard(raw, uuid);
+      setPreviousLayout(undefined);
+      setCardData(card);
+      setCurrentTool(card.type);
+      setMode('editor');
+    } catch (error) {
+      alert(error instanceof SyntaxError ? '无法解析 JSON 文件。' :
+        error instanceof Error ? error.message : String(error));
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const exportJson = () => {
@@ -245,6 +243,7 @@ export function CardWorkshopApp() {
       {/* 2. Library Mode */}
       {mode === 'library' && (
         <LibraryView 
+          onLibraryChange={setLibrary}
           library={library}
           isDark={isDark}
           onToggleTheme={toggleTheme}
@@ -362,16 +361,29 @@ export function CardWorkshopApp() {
 
             <div className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth">
               <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 pb-24 lg:pb-8">
-                <div className="lg:col-span-7 space-y-6">
+                <div className="min-w-0 lg:col-span-7 space-y-6">
+                  <LayoutControls mode={printing=>{setPreviousLayout(undefined);setCardData(switchMode(cardData,printing))}} key={cardData.id} data={cardData} edit={changeLayout}
+                    artwork={(key,src) => setCardData(old => ({ ...old, [key]:src }))}
+                    undo={previousLayout?.id === cardData.id ? () => {
+                      setCardData({ ...cardData, workshopLayout: previousLayout.workshopLayout })
+                      setPreviousLayout(undefined)
+                    } : undefined}
+                    blank={() => {
+                      if (confirm('新建空白卡？未保存的内容会丢失。')) setCardData(blankCard(cardData.type, uuid()))
+                    }}
+                    compare={<div className="flex gap-4 overflow-auto items-start">
+                      <div className="shrink-0">V3 原貌<CardPreview data={cardData} elementId="compare-original" /></div>
+                      <div className="shrink-0">V4 预览<CardPreview data={{ ...cardData, workshopLayout: { version: 4 } }} elementId="compare-upgrade" /></div>
+                    </div>} />
                   <div className="bg-white dark:bg-zinc-900/50 rounded-xl border border-slate-200 dark:border-zinc-800 p-6 shadow-sm">
-                      <CardEditor data={cardData} onChange={setCardData} />
+                      <CardEditor library={library} data={cardData} onChange={setCardData} />
                   </div>
                 </div>
 
-                <div className="hidden lg:block lg:col-span-5 relative">
+                <div className="hidden lg:block lg:col-span-5 relative min-w-0">
                   <div className="sticky top-6 flex flex-col items-center gap-6">
-                    <div className="shadow-2xl shadow-slate-900/20 dark:shadow-black/50 rounded-lg overflow-hidden">
-                      <CardPreview data={cardData} elementId="preview-editor" />
+                    <div className="max-w-full overflow-auto rounded-lg shadow-2xl">
+                      <CardPreview data={cardData} onLayout={changeLayout} elementId="preview-editor" />
                     </div>
                     
                     <div className="flex w-full gap-4 max-w-[400px]">
@@ -433,11 +445,11 @@ export function CardWorkshopApp() {
           {showMobilePreview && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:hidden">
                 <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowMobilePreview(false)}></div>
-                <div className="relative z-10 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto no-scrollbar">
-                    <button onClick={() => setShowMobilePreview(false)} className="absolute -top-12 right-0 text-white p-2">
+                <div className="relative z-10 animate-in zoom-in-95 duration-200 max-w-full max-h-[90vh] overflow-auto bg-white dark:bg-zinc-900 p-2 rounded-lg">
+                    <button onClick={() => setShowMobilePreview(false)} className="sticky z-20 top-0 bg-zinc-900 text-white p-2">
                       <X size={32} />
                     </button>
-                    <CardPreview data={cardData} elementId="preview-mobile" />
+                    <CardPreview data={cardData} onLayout={changeLayout} elementId="preview-mobile" />
                     <div className="flex gap-4 mt-6 justify-center">
                         <button onClick={() => copyImageToClipboard('preview-mobile')} className="bg-white text-slate-900 px-6 py-3 rounded-full font-bold shadow-lg flex items-center gap-2">
                             <Copy size={18} /> 复制

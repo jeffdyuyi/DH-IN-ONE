@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import BatchStudio from './BatchStudio';
 import { ChevronLeft, Library, Sun, Moon, Filter, ArrowRight, Download, CheckSquare, Square, Check, X } from 'lucide-react';
 import { CardType, LibraryItem } from '../types';
 import { TOOL_CONFIG } from '../constants';
@@ -7,6 +8,7 @@ import { convertToCCPack } from '../ccExporter';
 import { isFvttCompatible, convertToFvttJson } from '../fvttExporter';
 
 interface Props {
+  onLibraryChange: (items: LibraryItem[]) => void;
   library: LibraryItem[];
   isDark: boolean;
   onToggleTheme: () => void;
@@ -14,7 +16,8 @@ interface Props {
   onSelectLibItem: (item: LibraryItem) => void;
 }
 
-const LibraryView: React.FC<Props> = ({ library, isDark, onToggleTheme, onGoHome, onSelectLibItem }) => {
+const LibraryView: React.FC<Props> = ({ library, isDark, onToggleTheme, onGoHome, onSelectLibItem, onLibraryChange }) => {
+  const [batch, setBatch] = useState(false);
   const [libFilter, setLibFilter] = useState<CardType | 'all'>('all'); 
   
   // Export Mode States
@@ -162,6 +165,7 @@ const LibraryView: React.FC<Props> = ({ library, isDark, onToggleTheme, onGoHome
     }
   };
 
+  if (batch) return <BatchStudio library={library} initial={selectedIds} update={onLibraryChange} close={() => setBatch(false)} />;
   return (
     <div className="min-h-screen bg-parchment-50 dark:bg-obsidian-950 transition-colors duration-500 flex flex-col relative text-slate-900 dark:text-zinc-100">
          <header className="h-16 flex items-center justify-between px-4 md:px-8 border-b border-slate-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-sm sticky top-0 z-20">
@@ -201,6 +205,9 @@ const LibraryView: React.FC<Props> = ({ library, isDark, onToggleTheme, onGoHome
                 </button>
              </div>
          </header>
+         <button className="mx-4 mt-4 self-start rounded-lg bg-sky-700 text-white px-4 py-2 font-bold" onClick={() => setBatch(true)}>
+           批量制卡与卡组 {selectedIds.size ? ' · 带入已选 ' + selectedIds.size + ' 张' : ''}
+         </button>
 
          {/* Selection Mode Action Bar */}
          {isExportMode && (

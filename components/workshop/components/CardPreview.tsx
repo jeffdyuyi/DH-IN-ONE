@@ -2,7 +2,12 @@ import React from 'react';
 import { CardData, CardType, WeaponData, ArmorData, NpcData, ClassData, DomainData, SubclassData, AncestryData, CommunityData, StoryData, LootData, ConsumableData, CalamityData, IngredientData, MealData, TransformationData, MaterialData, VehicleData, MadnessData, ClueData, ProphecyData, QuestionData, QuestData, SubWeaponData, WheelchairData, AnomalyData, StrongholdData, EnvironmentData, LandmarkData, RumorData, PriceListData, CyberwareData, ExternalGearData } from '../types';
 import { Markdown, parseInline } from './Markdown';
 
+import { AdaptiveFace } from './LayoutControls';
+import { validLayout } from '../layout';
+
 interface Props {
+  exportBack?: boolean;
+  onLayout?: (layout: CardData['workshopLayout']) => void;
   data: CardData;
   elementId?: string; // Optional custom ID for the wrapper
 }
@@ -86,7 +91,7 @@ const Footer = ({ creator, owner }: { creator: string, owner: string }) => (
 
 // --- Main Component ---
 
-const CardPreview: React.FC<Props> = ({ data, elementId }) => {
+const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack }) => {
 
   const renderContent = () => {
     switch (data.type) {
@@ -630,12 +635,12 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
                         <Markdown text={d.content} />
                      </div>
                      {/* Watermark-like decoration */}
-                     <div className="absolute right-2 bottom-2 text-6xl text-teal-900/5 dark:text-teal-500/10 pointer-events-none">?</div>
+                     <div className="absolute right-2 bottom-2 text-6xl text-teal-900/5 dark:text-teal-500/10 pointer-events-none" style={data.workshopLayout ? {fontSize:40,lineHeight:1}:undefined}>?</div>
                   </div>
                </div>
 
                {d.note && (
-                   <div className="mt-6 -rotate-1 transform transition-transform hover:rotate-0">
+                   <div className={data.workshopLayout ? 'mt-6' : 'mt-6 -rotate-1 transform transition-transform hover:rotate-0'}>
                        <div className="bg-yellow-100 dark:bg-yellow-900/80 p-3 shadow-md text-slate-800 dark:text-yellow-100 text-sm font-serif italic border-l-4 border-yellow-400">
                            <span className="font-bold not-italic mr-2 text-xs uppercase text-yellow-700 dark:text-yellow-500">Note:</span>
                            <Markdown text={d.note} className="inline" />
@@ -705,7 +710,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
       }
       case CardType.QUEST: {
         const d = data as QuestData;
-        const questType = d.dangerLevel && d.dangerLevel.trim() !== ''
+        const questType = d.dangerLevel && String(d.dangerLevel).trim() !== ''
           ? `${d.dangerLevel} 任务`
           : "任务";
         return (
@@ -1091,11 +1096,11 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
 
   const renderCyberwareContent = () => {
     const d = data as CyberwareData;
-    const tierVal = (d.tier || '').trim();
-    const zoneVal = (d.zone || '').trim();
-    const slotsVal = (d.slots || '').trim();
-    const restrictionVal = (d.restriction || '').trim();
-    const tagVal = (d.tag || '').trim();
+    const tierVal = String(d.tier ?? '').trim();
+    const zoneVal = String(d.zone ?? '').trim();
+    const slotsVal = String(d.slots ?? '').trim();
+    const restrictionVal = String(d.restriction ?? '').trim();
+    const tagVal = String(d.tag ?? '').trim();
 
     return (
       <div
@@ -1128,8 +1133,8 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
                 {tierVal}
               </div>
             ) : null}
-            <div className={`text-[17px] font-black leading-tight tracking-wide text-[#0D0D0D] truncate ${tierVal ? 'pr-12' : ''}`}>
-              {d.name || '微型皮下线圈'}
+            <div data-card-title="" className={`text-[17px] font-black leading-tight tracking-wide text-[#0D0D0D] truncate ${tierVal ? 'pr-12' : ''}`}>
+              {d.name || (data.workshopLayout ? '未命名义体' : '微型皮下线圈')}
             </div>
             {d.cyberType && (
               <div className="text-[10px] font-bold text-[#4A4600] uppercase tracking-wider mt-0.5">
@@ -1206,11 +1211,11 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
 
   const renderExternalGearContent = () => {
     const d = data as ExternalGearData;
-    const slotsVal = (d.activeSlots || '').trim();
+    const slotsVal = String(d.activeSlots ?? '').trim();
     const isFreeSlot = !slotsVal || slotsVal === '0' || slotsVal === '-' || slotsVal === '——' || slotsVal === '无' || slotsVal === '0槽';
-    const tierVal = (d.tier || '').trim();
-    const restrictionVal = (d.restriction || '').trim();
-    const tagVal = (d.tag || '').trim();
+    const tierVal = String(d.tier ?? '').trim();
+    const restrictionVal = String(d.restriction ?? '').trim();
+    const tagVal = String(d.tag ?? '').trim();
 
     return (
       <div 
@@ -1243,8 +1248,8 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
                 {tierVal}
               </div>
             ) : null}
-            <div className={`text-[17px] font-black leading-tight tracking-wide text-[#041A2E] dark:text-[#050B14] truncate ${tierVal ? 'pr-12' : ''}`}>
-              {d.name || '外置战备装备'}
+            <div data-card-title="" className={`text-[17px] font-black leading-tight tracking-wide text-[#041A2E] dark:text-[#050B14] truncate ${tierVal ? 'pr-12' : ''}`}>
+              {d.name || (data.workshopLayout ? '未命名装备' : '外置战备装备')}
             </div>
             {d.gearType && (
               <div className="text-[10px] font-bold text-sky-950 dark:text-[#064E66] uppercase tracking-wider mt-0.5">
@@ -1392,20 +1397,20 @@ const CardPreview: React.FC<Props> = ({ data, elementId }) => {
     );
   };
 
-  if (data.type === CardType.CYBERWARE) {
-    return renderCyberwareContent();
+  const layout = data.workshopLayout;
+  const tech = data.type === CardType.CYBERWARE ? renderCyberwareContent()
+    : data.type === CardType.EXTERNAL_GEAR ? renderExternalGearContent() : null;
+  const content = tech ? null : isEnvironment ? renderEnvironmentContent() : renderContent();
+  const footer = <Footer creator={data.creator} owner={data.owner} />;
+  if (!validLayout(layout)) {
+    return tech ?? <Wrapper id={elementId || "card-preview"}>{content}{footer}</Wrapper>;
   }
-
-  if (data.type === CardType.EXTERNAL_GEAR) {
-    return renderExternalGearContent();
-  }
-
-  return (
-    <Wrapper id={elementId || "card-preview"}>
-      {isEnvironment ? renderEnvironmentContent() : renderContent()}
-      <Footer creator={data.creator} owner={data.owner} />
-    </Wrapper>
-  );
+  return <AdaptiveFace key={data.id} type={data.type} layout={layout} edit={onLayout} exportBack={exportBack}
+    name={data.name} art={data.workshopArt} cover={data.workshopBack}
+    frame={nodes => tech ? React.cloneElement(tech, {}, nodes)
+      : <Wrapper id={elementId || "card-preview"}>{nodes}</Wrapper>}>
+    {tech ? tech.props.children : [content?.props.children, footer]}
+  </AdaptiveFace>;
 };
 
 export default CardPreview;

@@ -48,7 +48,7 @@ const LibraryDetailModal: React.FC<Props> = ({ item, onClose, onEdit, onCopy, on
             </button>
 
             <div className="flex-1 bg-slate-200 dark:bg-zinc-900/50 flex items-center justify-center p-8 overflow-y-auto">
-               <div className="shadow-2xl shadow-black/30 rounded-lg overflow-hidden scale-90 sm:scale-100">
+               <div className={item.data.workshopLayout ? "max-w-full my-auto" : "shadow-2xl shadow-black/30 rounded-lg overflow-hidden scale-90 sm:scale-100"}>
                   <CardPreview data={item.data} elementId="preview-library" />
                </div>
             </div>

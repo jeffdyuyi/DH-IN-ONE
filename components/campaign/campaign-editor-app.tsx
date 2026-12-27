@@ -1177,7 +1177,7 @@ const Navbar = React.memo(({
               blocks: [...sections[0].blocks, cyberBlock]
             };
             loadProject({ ...currentData, sections });
-            alert(`已识别来自《卡牌工坊V3》的赛博义体「${cyberBlock.name}」，已成功导入到章节「${sections[0].title}」中！`);
+            alert(`已识别来自《卡牌工坊》的赛博义体「${cyberBlock.name}」，已成功导入到章节「${sections[0].title}」中！`);
           } else {
             const newSec: DynamicSection = {
               id: generateId(),
@@ -1186,7 +1186,7 @@ const Navbar = React.memo(({
               blocks: [cyberBlock]
             };
             loadProject({ ...currentData, sections: [newSec] });
-            alert(`已识别来自《卡牌工坊V3》的赛博义体「${cyberBlock.name}」，已新建章节并导入！`);
+            alert(`已识别来自《卡牌工坊》的赛博义体「${cyberBlock.name}」，已新建章节并导入！`);
           }
         } else if (Array.isArray(json)) {
           // 卡牌库数组

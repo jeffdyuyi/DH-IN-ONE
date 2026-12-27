@@ -3,9 +3,10 @@ import React from 'react';
 import { CardData, CardType, LibraryItem, NpcData, NpcFeature, IngredientData, IngredientFlavor, MealComponent, MealData, SubclassData, TransformationData, TransformationFeature, MaterialData, MaterialFeature, VehicleData, VehicleArmament, VehicleFeature, MadnessData, ClassData, DomainData, CommunityData, ClueData, ProphecyData, QuestionData, QuestData, SubWeaponData, WheelchairData, AnomalyData, StrongholdData, EnvironmentData, EnvironmentFeature, LandmarkData, RumorData, PriceListItem, PriceListData, CyberwareData, ExternalGearData } from '../types';
 import { TOOL_CONFIG } from '../constants';
 import RichTextArea from './RichTextArea';
-import { getLibrary } from '../utils';
+import { ArtworkInput } from './ArtworkInput';
 
 interface Props {
+  library: LibraryItem[];
   data: CardData;
   onChange: (data: CardData) => void;
 }
@@ -67,7 +68,7 @@ function ListEditor<T>({
 
 // --- Main Component ---
 
-const CardEditor: React.FC<Props> = ({ data, onChange }) => {
+const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
   
   const handleChange = (field: string, value: any) => {
     let newData = { ...data, [field]: value } as CardData;
@@ -539,7 +540,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange }) => {
       case CardType.PRICELIST: {
         const pl = data as PriceListData;
         // Get valid goods from local library
-        const libGoods: LibraryItem[] = getLibrary().filter((item: LibraryItem) => 
+        const libGoods: LibraryItem[] = library.filter((item: LibraryItem) =>
           [CardType.WEAPON, CardType.SUB_WEAPON, CardType.ARMOR, CardType.LOOT, CardType.CONSUMABLE].includes(item.data.type)
         );
 
@@ -705,23 +706,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange }) => {
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="cursor-pointer px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-black text-xs font-bold transition-colors">
-                  上传图标
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        handleChange('icon', reader.result as string);
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </label>
+                <ArtworkInput label="上传图标" ratio={1} limit={384} onChange={src=>handleChange('icon',src)}/>
                 {cw.icon && (
                   <button
                     type="button"
@@ -882,23 +867,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange }) => {
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="cursor-pointer px-3 py-1.5 rounded bg-cyan-500 hover:bg-cyan-600 text-black text-xs font-bold transition-colors">
-                  上传图标
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        handleChange('icon', reader.result as string);
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </label>
+                <ArtworkInput label="上传图标" ratio={1} limit={384} onChange={src=>handleChange('icon',src)}/>
                 {eg.icon && (
                   <button
                     type="button"

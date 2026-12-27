@@ -1,7 +1,8 @@
 
 import html2canvas from 'html2canvas';
 import * as htmlToImage from 'html-to-image';
-import { CardData, LibraryItem } from './types';
+import { CardData, CardLayout, CardType, LibraryItem } from './types';
+import { validLayout } from './layout';
 import { vaultStorage } from '../../lib/vault/vault-storage';
 import { VaultCard, VAULT_SCHEMA_VERSION } from '../../lib/vault/vault-types';
 
@@ -153,7 +154,7 @@ const generateCanvasViaHtml2Canvas = async (
  * 优先使用浏览器原生排版引擎 html-to-image 彻底解决胶囊文字掉出、对齐错位等顽疾；
  * 若因极端跨域外链报错，无缝平滑回退至 html2canvas 兜底，确保成熟功能 100% 可用。
  */
-const generateCanvas = async (elementId: string): Promise<HTMLCanvasElement | null> => {
+export const generateCanvas = async (elementId: string, scaleFactor = 3): Promise<HTMLCanvasElement | null> => {
   if (typeof document !== 'undefined' && document.fonts) {
     try {
       await document.fonts.ready;
@@ -168,7 +169,13 @@ const generateCanvas = async (elementId: string): Promise<HTMLCanvasElement | nu
     return null;
   }
 
-  const scaleFactor = 3; // Ultra-crisp export
+  if (originalElement.closest('.dh-face')) {
+    const images = Array.from(originalElement.querySelectorAll('img'));
+    await Promise.all(images.map(img => img.decode()));
+    // Recheck font and image measurements before either export path.
+    originalElement.dispatchEvent(new Event('workshop:measure'));
+  }
+  if (originalElement.dataset.layoutError) throw new RangeError(originalElement.dataset.layoutError);
 
   // 1. 优先尝试原生引擎 html-to-image
   try {
@@ -182,6 +189,13 @@ const generateCanvas = async (elementId: string): Promise<HTMLCanvasElement | nu
 
   // 2. 降级回退引擎 html2canvas
   try {
+    // Keep the V4 frame in its CSS context (size, crop and typography variables).
+    if (originalElement.closest('.dh-face')) {
+      const canvas = await html2canvas(originalElement, {
+        scale: scaleFactor, backgroundColor: null, useCORS: true, logging: false,
+      });
+      return applyCardClipping(canvas, originalElement, scaleFactor);
+    }
     return await generateCanvasViaHtml2Canvas(originalElement, elementId, scaleFactor);
   } catch (fallbackErr) {
     console.error("[Workshop] html2canvas fallback failed as well:", fallbackErr);
@@ -189,46 +203,71 @@ const generateCanvas = async (elementId: string): Promise<HTMLCanvasElement | nu
   }
 };
 
+export function downloadFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function encodePng(canvas: HTMLCanvasElement, data: CardData) {
+  const image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!image) throw new Error('图片数据生成失败');
+  return new Blob([image, SEPARATOR, JSON.stringify(data)], { type: 'image/png' });
+}
+
+// Keep long electronic cards at full resolution. Every slice remains independently editable.
+export async function cardPngs(elementId:string,data:CardData) {
+  const el=document.getElementById(elementId)
+  if (!el) throw new Error('找不到卡牌预览')
+  await document.fonts.ready
+  if (el.offsetHeight <= 4800) {
+    const canvas=await generateCanvas(elementId)
+    if (!canvas) throw new Error('图片生成初始化失败')
+    return [await encodePng(canvas,data)]
+  }
+  await Promise.all(Array.from(el.querySelectorAll('img'),img=>img.decode()))
+  el.dispatchEvent(new Event('workshop:measure'))
+  if (el.dataset.layoutError) throw new Error(el.dataset.layoutError)
+  const height=el.offsetHeight
+  const pages:Blob[]=[]
+  for(let y=0;y<height;y+=3200){
+    const canvas=await html2canvas(el,{scale:3,useCORS:true,logging:false,backgroundColor:null,
+      y,width:el.offsetWidth,height:Math.min(3200,height-y)})
+    pages.push(await encodePng(canvas,data))
+  }
+  return pages
+}
+
+export function pngName(name:string,index:number,total:number) {
+  return name+(total>1?'-'+String(index+1).padStart(3,'0'):'')+'.png'
+}
+
 export const saveCardAsImage = async (elementId: string, data: CardData, filename: string) => {
+  const back = document.getElementById(elementId)?.dataset.face === 'back';
   try {
-    const canvas = await generateCanvas(elementId);
-    if (!canvas) {
-      alert("图片生成初始化失败，请重试。");
-      return;
-    }
-
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        alert("图片数据生成失败。");
-        return;
+    const name=(filename||'card').replace(/[\\/:*?"<>|\s]+/g,'_')+(back?'_背面':'')
+    const parts=await cardPngs(elementId,data)
+    const root=document.getElementById(elementId)
+    const both=root?.closest('[data-continued]')
+    if(parts.length===1 && !both) downloadFile(parts[0],name+'.png')
+    else {
+      const zip=new (await import('jszip')).default()
+      parts.forEach((blob,i)=>zip.file(pngName(name,i,parts.length),blob))
+      const base=(filename||'card').replace(/[\\/:*?"<>|\s]+/g,'_')
+      if(both && root){
+        root.dispatchEvent(new Event('workshop:flip'))
+        try {
+          const other=await cardPngs(elementId,data)
+          other.forEach((blob,i)=>zip.file(pngName(base+(back?'':'_背面'),i,other.length),blob))
+        } finally { root.dispatchEvent(new Event('workshop:flip')) }
       }
-
-      // Prepare data
-      const jsonString = JSON.stringify(data);
-      const textEncoder = new TextEncoder();
-      const separatorBytes = textEncoder.encode(SEPARATOR);
-      const jsonBytes = textEncoder.encode(jsonString);
-
-      // Combine blob + separator + json
-      const imageBuffer = await blob.arrayBuffer();
-      const finalBuffer = new Uint8Array(imageBuffer.byteLength + separatorBytes.length + jsonBytes.length);
-      
-      finalBuffer.set(new Uint8Array(imageBuffer), 0);
-      finalBuffer.set(separatorBytes, imageBuffer.byteLength);
-      finalBuffer.set(jsonBytes, imageBuffer.byteLength + separatorBytes.length);
-
-      // Create download link
-      const finalBlob = new Blob([finalBuffer], { type: 'image/png' });
-      const url = URL.createObjectURL(finalBlob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${(filename || 'card').replace(/\s+/g, '_')}.png`;
-      link.click();
-      URL.revokeObjectURL(url);
-    }, 'image/png');
+      downloadFile(await zip.generateAsync({type:'blob'}),base+'.zip')
+    }
   } catch (error) {
-    console.error("Error generating image:", error);
-    alert("图片生成失败，请检查浏览器是否支持或是否存在网络图片权限问题。");
+    alert(error instanceof Error ? error.message : '图片生成失败，请检查图片权限。');
   }
 };
 
@@ -252,6 +291,7 @@ export const copyImageToClipboard = async (elementId: string) => {
       }
     });
   } catch (error) {
+    if (error instanceof RangeError) return alert(error.message);
     console.error("Error copying image:", error);
     alert("复制过程中发生错误。");
   }
@@ -263,85 +303,82 @@ export const loadDataFromImage = async (file: File): Promise<CardData | null> =>
     reader.onload = (e) => {
       try {
         const buffer = e.target?.result as ArrayBuffer;
-        const textDecoder = new TextDecoder();
-        const text = textDecoder.decode(buffer);
-        
-        const parts = text.split(SEPARATOR);
-        if (parts.length < 2) {
-          // Fallback: Try to parse as pure JSON if someone uploaded a .json renamed to .png (unlikely but possible)
-          // or just fail gracefully
-          throw new Error("No hidden data found");
+        // Skip PNG chunks before decoding the UTF-8 trailer. Embedded artwork
+        // metadata and literal separators inside the JSON are not boundaries.
+        const view = new DataView(buffer);
+        let offset = 0;
+        if (buffer.byteLength >= 8 && view.getUint32(0) === 0x89504e47) {
+          for (let pos = 8; pos + 12 <= buffer.byteLength;) {
+            const next = pos + 12 + view.getUint32(pos);
+            if (next > buffer.byteLength) break;
+            if (view.getUint32(pos + 4) === 0x49454e44) { offset = next; break; }
+            pos = next;
+          }
         }
-        
-        // The data is in the last part
-        const jsonString = parts[parts.length - 1];
-        // Clean up any trailing null bytes
-        const cleanJson = jsonString.substring(jsonString.indexOf('{'), jsonString.lastIndexOf('}') + 1);
-        
-        const data = JSON.parse(cleanJson);
-        resolve(data);
+        const text = new TextDecoder().decode(new Uint8Array(buffer, offset));
+        const start = text.indexOf(SEPARATOR);
+        if (start < 0) throw new Error("No hidden data found");
+        resolve(JSON.parse(text.slice(start + SEPARATOR.length).replace(/\0+$/, '')));
       } catch (error) {
         console.error("Error reading image data:", error);
         reject("无法从图片中读取数据，请确保这是由本工具生成的图片。");
       }
     };
+    reader.onerror = () => reject(reader.error);
     reader.readAsArrayBuffer(file);
   });
 };
 
 // Local Storage Library
-const LIB_KEY = "trpg_card_library";
+import { writeLibrary } from './library'
 
-export const getLibrary = (): LibraryItem[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(LIB_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (e) {
-    return [];
+const presetKey = (type: CardType) => 'trpg_card_layout_v4:' + type
+export function presets(type: CardType, change?: { name: string; layout?: CardLayout }) {
+  const key = presetKey(type)
+  const values: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+  if (!Array.isArray(values) || !values.every(v => Array.isArray(v) && typeof v[0] === 'string' && validLayout(v[1])))
+    throw new Error('预设无法读取，已保留原数据。')
+  const result = new Map<string, CardLayout>(values)
+  if (change) {
+    if (change.layout) result.set(change.name, change.layout)
+    else result.delete(change.name)
+    localStorage.setItem(key, JSON.stringify(Array.from(result)))
   }
-};
+  return result
+}
 
-export const saveToLibrary = (card: CardData) => {
-  if (typeof window === 'undefined') return;
-  try {
-    const lib = getLibrary();
-    const existingIndex = lib.findIndex(item => item.id === card.id);
-    const newItem: LibraryItem = { id: card.id, data: card, updatedAt: Date.now() };
-    
-    if (existingIndex >= 0) {
-      lib[existingIndex] = newItem;
-    } else {
-      lib.push(newItem);
+export function syncWorkshopCard(card: CardData) {
+  const vaultCard: VaultCard = {
+    id: card.id,
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    name: card.name || '未命名卡牌',
+    category: card.type as any,
+    sourceApp: 'workshop',
+    description: card.description || '',
+    data: card,
+    updatedAt: Date.now(),
+    createdAt: Date.now(),
+  };
+  return vaultStorage.saveCard(vaultCard).then(
+    () => true,
+    error => {
+      console.error('[Workshop] Vault sync failed', error);
+      return false;
     }
-    
-    localStorage.setItem(LIB_KEY, JSON.stringify(lib));
+  );
+}
 
-    // 同步持久化写入公共卡牌库中枢 (VaultStorage)
-    const vaultCard: VaultCard = {
-      id: card.id,
-      schemaVersion: VAULT_SCHEMA_VERSION,
-      name: card.name || '未命名卡牌',
-      category: card.type as any,
-      sourceApp: 'workshop',
-      description: card.description || '',
-      data: card,
-      updatedAt: Date.now(),
-      createdAt: Date.now(),
-    };
-    vaultStorage.saveCard(vaultCard).catch(() => {});
-  } catch (e) {
-    // silent catch
-  }
-};
-
-export const deleteFromLibrary = (id: string) => {
-  if (typeof window === 'undefined') return;
+export async function saveToLibrary(card: CardData, expected?: number|null) {
   try {
-    const lib = getLibrary().filter(item => item.id !== id);
-    localStorage.setItem(LIB_KEY, JSON.stringify(lib));
-    vaultStorage.deleteCard(id).catch(() => {});
+    const library = await writeLibrary(card.id,card,expected)
+    return { library, synced: syncWorkshopCard(card) }
   } catch (e) {
-    // silent catch
+    console.error('[Workshop] Local save failed',e)
+    return undefined
   }
-};
+}
+
+export async function deleteFromLibrary(id:string) {
+  const remaining = await writeLibrary(id)
+  return { remaining, synced: vaultStorage.deleteCard(id) }
+}

@@ -217,22 +217,34 @@ export function CyberpunkCharacterSheet() {
   }
 
   // 主动点击快速保存：真正写入持久化存档 (localStorage & IndexedDB)
+  const saveAttempt = React.useRef(0)
   const handleQuickSave = async () => {
-    if (currentCharacterId && formData) {
-      try {
-        const effectiveCyberData = formData.cyberpunkData || formData.cyberpunk || cyberpunkData
-        await saveCharacterSheet(currentCharacterId, {
-          ...formData,
-          campaignMode: 'cyberpunk',
-          cyberpunkData: effectiveCyberData,
-          cyberpunk: effectiveCyberData,
-        })
-      } catch (err) {
-        console.error('[CyberpunkSave] Failed to save character:', err)
-      }
+    const attempt = ++saveAttempt.current
+    setSaveToast(false)
+    if (!currentCharacterId || !formData) {
+      alert('角色数据尚未就绪，未保存。请打开角色后重试。')
+      return
     }
+    try {
+      const effectiveCyberData = formData.cyberpunkData || formData.cyberpunk || cyberpunkData
+      await saveCharacterSheet(currentCharacterId, {
+        ...formData,
+        campaignMode: 'cyberpunk',
+        cyberpunkData: effectiveCyberData,
+        cyberpunk: effectiveCyberData,
+      })
+    } catch (err) {
+      console.error('[CyberpunkSave] Failed to save character:', err)
+      if (attempt === saveAttempt.current) {
+        alert('角色卡保存失败。请保留当前页面，检查浏览器存储空间和权限后重试。')
+      }
+      return
+    }
+    if (attempt !== saveAttempt.current) return
     setSaveToast(true)
-    setTimeout(() => setSaveToast(false), 2000)
+    setTimeout(() => {
+      if (attempt === saveAttempt.current) setSaveToast(false)
+    }, 2000)
   }
 
   // 保持对最新数据的同步引用，供 beforeunload 快速刷盘

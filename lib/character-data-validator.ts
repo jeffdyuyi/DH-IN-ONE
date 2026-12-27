@@ -308,12 +308,14 @@ export function validateAndProcessCharacterData(rawInput: any, source: 'json' | 
       if (Array.isArray(rawInput.customCards) && rawInput.customCards.length > 0 && typeof window !== 'undefined') {
         try {
           const { saveToLibrary } = require('@/components/workshop/utils')
-          for (const card of rawInput.customCards) {
-            if (card && card.name) {
-              saveToLibrary(card)
+          const cards = rawInput.customCards
+          void (async () => {
+            let savedCount = 0
+            for (const card of cards) {
+              if (card?.name && await saveToLibrary(card.id ? card : {...card,id:crypto.randomUUID()})) savedCount++
             }
-          }
-          console.log(`[Data Validation] 成功从角色数据包自动注册 ${rawInput.customCards.length} 张自定义卡牌到本地库`)
+            console.log('[Data Validation] 自定义卡牌入库',savedCount,cards.length)
+          })().catch(error=>console.warn('自动入库失败',error))
         } catch (e) {
           console.warn('[Data Validation] 自动入库自定义卡牌失败:', e)
         }

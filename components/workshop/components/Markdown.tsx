@@ -23,6 +23,7 @@ function parseStyleString(styleStr: string): React.CSSProperties {
 
 // Parses inline Markdown elements (Bold, Italic, Strikethrough, Custom styles)
 export function parseInline(text: string): React.ReactNode[] {
+  text = String(text ?? '');
   if (!text) return [];
 
   // 1. [text]{style-rules}
@@ -192,7 +193,7 @@ export function parseMarkdown(text: string): React.ReactNode {
 }
 
 export const Markdown: React.FC<MarkdownProps> = ({ text, className = '' }) => {
-  return <div className={className}>{parseMarkdown(text)}</div>;
+  return <div data-rule-text="" className={className}>{parseMarkdown(String(text ?? ''))}</div>;
 };
 
 export default Markdown;

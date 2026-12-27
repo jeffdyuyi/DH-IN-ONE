@@ -25,7 +25,7 @@ class VaultStorageManager {
     }
 
     if (!this.dbPromise) {
-      this.dbPromise = new Promise((resolve, reject) => {
+      this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
 
         request.onupgradeneeded = (event) => {
@@ -45,6 +45,9 @@ class VaultStorageManager {
         request.onerror = (event) => {
           reject((event.target as IDBOpenDBRequest).error);
         };
+      }).catch(error => {
+        this.dbPromise = null;
+        throw error;
       });
     }
 
@@ -106,13 +109,12 @@ class VaultStorageManager {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      const req = store.put(preparedCard);
-
-      req.onsuccess = () => {
+      tx.onabort = () => reject(tx.error ?? new Error('Vault save transaction aborted'));
+      tx.oncomplete = () => {
         resolve();
         this.notifyChange();
       };
-      req.onerror = () => reject(req.error);
+      store.put(preparedCard);
     });
   }
 
@@ -132,13 +134,12 @@ class VaultStorageManager {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      const req = store.delete(id);
-
-      req.onsuccess = () => {
+      tx.onabort = () => reject(tx.error ?? new Error('Vault delete transaction aborted'));
+      tx.oncomplete = () => {
         resolve(true);
         this.notifyChange();
       };
-      req.onerror = () => reject(req.error);
+      store.delete(id);
     });
   }
 

@@ -34,7 +34,37 @@ export enum CardType {
   EXTERNAL_GEAR = 'external_gear'
 }
 
+export interface CardLayout {
+  printMode?: boolean;
+  continueBack?: boolean;
+  version: 4;
+  theme?: 'classic' | 'clear' | 'ink' | 'neon' | 'custom';
+  paper?: string;
+  accent?: string;
+  faceFont?: 'serif' | 'sans-serif';
+  border?: 'solid' | 'double' | 'none';
+  artHeight?: number;
+  printSize?: { width: number; height: number };
+  width?: number;
+  height?: number;
+  fixed?: boolean;
+  title?: number;
+  body?: number;
+  leading?: number;
+  gap?: number;
+  padding?: number;
+  focusX?: number;
+  focusY?: number;
+  zoom?: number;
+  order?: number[];
+  regions?: Record<number, { height?: number; back?: boolean; size?: number }>;
+}
+
 export interface BaseCardData {
+  workshopAlternate?: CardLayout;
+  workshopArt?: string;
+  workshopBack?: string;
+  workshopLayout?: CardLayout;
   id: string;
   type: CardType;
   name: string;
