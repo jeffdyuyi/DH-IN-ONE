@@ -373,8 +373,8 @@ export function CardWorkshopApp() {
                     blank={() => {
                       if (confirm('新建空白卡？未保存的内容会丢失。')) setCardData(blankCard(cardData.type, uuid()))
                     }}
-                    compare={<div className="flex gap-4 overflow-auto items-start">
-                      <div className="shrink-0">V3 原貌<CardPreview data={cardData} elementId="compare-original" /></div>
+                    compare={<div className="flex flex-wrap gap-4 overflow-auto items-start" style={{justifyContent:'safe center'}}>
+                      <div className="shrink-0">V3 原貌<div className="text-base"><CardPreview data={cardData} elementId="compare-original" /></div></div>
                       <div className="shrink-0">V4 预览<CardPreview data={{ ...cardData, workshopLayout: { version: 4 } }} elementId="compare-upgrade" /></div>
                     </div>} />
                   <div className="bg-white dark:bg-zinc-900/50 rounded-xl border border-slate-200 dark:border-zinc-800 p-6 shadow-sm">

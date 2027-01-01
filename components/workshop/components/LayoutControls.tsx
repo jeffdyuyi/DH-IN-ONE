@@ -285,15 +285,24 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
       .dh-face.themed [data-region] :is(h2,h3,[data-card-title]) {color:var(--accent)!important}
       .dh-face.themed [data-region] [data-card-title] {padding-top:1rem}
       .dh-face.lowink img {filter:grayscale(1)}
-      .dh-face > [id] {width:var(--dh-width); min-height:var(--dh-height); padding:var(--dh-padding); overflow-wrap:anywhere}
+      .dh-face > [id] {width:var(--dh-width); min-height:var(--dh-height); padding:var(--dh-padding); overflow-wrap:anywhere; font-size:1rem; line-height:1.5}
       .dh-face[data-cover] > [id] {padding:0}
       .dh-face[data-fixed] > [id] {height:var(--dh-height)}
       .dh-face [data-region] {min-width:0; flex-shrink:0; display:flex; flex-direction:column; margin-bottom:var(--dh-gap)}
       .dh-face [data-region]:last-child {margin-bottom:0}
-      .dh-face [data-region] > * {margin-bottom:0; flex-shrink:0}
+      .dh-face [data-region] > * {flex-shrink:0}
+      .dh-face [data-region] > :not(.my-auto) {margin-bottom:0}
+      /* Bias short effects slightly above centre. Spacers collapse as the text grows. */
+      .dh-face [data-focus]::before,.dh-face [data-focus]::after {content:"";flex:4 0 0}
+      .dh-face [data-focus]::after {flex-grow:5}
+      .dh-face [data-focus] [data-rule-text] {text-wrap:balance}
       .dh-face [data-region] .truncate {overflow:visible; white-space:normal; text-overflow:clip}
-      .dh-face [data-region] h2, .dh-face [data-region] [data-card-title] {font-size:var(--dh-title); line-height:1.25}
-      .dh-face [data-region] [data-rule-text], .dh-face [data-region] .leading-relaxed {font-size:var(--dh-size,var(--dh-body)); line-height:var(--dh-fit-leading,var(--dh-leading))}
+      .dh-face[data-title] [data-region] :is(h2,[data-card-title]) {font-size:var(--dh-title);line-height:1.25}
+      .dh-face[data-body] [data-region] :is([data-rule-text],.leading-relaxed), .dh-face [data-size] :is([data-rule-text],.leading-relaxed) {font-size:var(--dh-size,var(--dh-body))}
+      .dh-face[data-print-auto] [data-region] [data-rule-text]:is(.text-sm,.text-xs) {font-size:var(--dh-size,max(12px,calc(var(--dh-body) * .875)))}
+      .dh-face[data-print-auto] [data-region] :is([data-rule-text].text-lg,.text-lg [data-rule-text]) {font-size:var(--dh-size,min(1.375rem,calc(var(--dh-body) * 1.125)))}
+      .dh-face [data-region] [data-rule-text] .leading-relaxed {font-size:inherit}
+      .dh-face [data-region] .leading-relaxed {line-height:var(--dh-fit-leading,var(--dh-leading))}
       .dh-face [data-region] img {object-position:var(--dh-position); transform-origin:var(--dh-position); transform:scale(var(--dh-zoom))}
       .dh-face [data-region="插画"] > img {margin:0}
     `}</style>
@@ -301,7 +310,10 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
     {duplex && <button className={button + ' mb-2'} onClick={() => setReverse(!reverse)}>
       当前{back ? '背面' : '正面'} · 翻面（{split?'下载正反两面':'仅导出当前面'}）</button>}
     <div className="overflow-auto max-w-full">
-      <div className={'dh-face w-fit mx-auto '+(theme==='classic'?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles} data-cover={back && !twoSides && !!cover && layout.showBack===true || undefined} data-continued={split?true:undefined} data-duplex={duplex || undefined} data-rules={twoSides||undefined} data-fixed={layout.printMode || layout.fixed || undefined}>
+      <div className={'dh-face w-fit mx-auto '+(theme==='classic'?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles}
+        data-title={layout.title} data-body={layout.body || layout.printMode || undefined}
+        data-print-auto={layout.printMode && !layout.body || undefined}
+        data-cover={back && !twoSides && !!cover && layout.showBack===true || undefined} data-continued={split?true:undefined} data-duplex={duplex || undefined} data-rules={twoSides||undefined} data-fixed={layout.printMode || layout.fixed || undefined}>
         {back && !twoSides ? frame(cover
           ? <img className="absolute inset-0 w-full h-full" style={{objectFit:layout.showBack?'fill':'cover'}} src={cover} alt="卡背"/>
           : <section className="absolute inset-4 flex items-center justify-center text-center border-4 border-double font-bold text-2xl" style={{background:paper,color:'var(--text)',borderColor:'var(--accent)'}}>{TOOL_CONFIG[type].label}</section>) : frame(<>
@@ -312,8 +324,10 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
         {split && back && <div data-region="续文"><h2>{name} · 续</h2>{split.rest && <Markdown text={split.rest}/>}</div>}
         {visible.map((i,index) => {
           const region = layout.regions?.[i]
-          const grow = regionClass(i)?.some(c => c === 'my-auto' || c === 'flex-grow' || c === 'flex-1')
-          return <div key={i} data-region={i + 1} style={{height: region?.height,
+          const classes = regionClass(i)
+          const focus = classes?.includes('my-auto')
+          const grow = focus || classes?.includes('flex-grow') || classes?.includes('flex-1')
+          return <div key={i} data-region={i + 1} data-focus={focus || undefined} data-size={region?.size} style={{height: region?.height,
             marginTop: index === bottom ? 'auto' : undefined,
             flexGrow: !region?.height && grow ? 1 : undefined,
             '--dh-size': region?.size ? region.size + 'px' : undefined} as React.CSSProperties}>{split?.rest && i===ids[split.at-1]?split.front:nodes.get(i)}</div>

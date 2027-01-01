@@ -12,6 +12,16 @@ export interface Announcement {
 
 export const announcements: Announcement[] = [
   {
+    id: "2027-01-01-workshop-typography",
+    date: "2027-01-01",
+    title: "卡牌工坊 V4.2 · 恢复模板字号，调整短卡效果框位置",
+    content: `
+战利品和消耗品的短效果框现在居中略偏上，描述和署名仍靠近底边。内容变长时，效果框上下的留白会自动收紧。
+
+电子卡自动排版恢复各卡种原有的字号层次。已手动设置的字号和区域高度继续生效，清空对应数值即可恢复自动排版。
+`,
+  },
+  {
     id: "2026-12-27-workshop-footer",
     date: "2026-12-27",
     title: "卡牌工坊 V4.2 · 修复短卡底栏上移",
