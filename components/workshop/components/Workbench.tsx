@@ -1,13 +1,16 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {CardData, CardLayout, ImageSlot, LibraryItem, originals} from '../types'
-import {blankCard, defaultLayout, dimensions, switchMode} from '../layout'
+import {gearChanges} from '@/lib/vault/cross-flavor-equipper'
+import {ExternalGearData, CardType, CardData, CardLayout, ImageSlot, LibraryItem, originals} from '../types'
+import {automaticLayout, blankCard, defaultLayout, dimensions, switchMode} from '../layout'
 import {ImageFormat, copyImageToClipboard, saveCardAsImage} from '../utils'
+import {createPortal} from 'react-dom'
+import BatchStudio from './BatchStudio'
 import CardEditor from './CardEditor'
 import CardPreview from './CardPreview'
 import {LayoutControls} from './LayoutControls'
 import {ArtworkContext} from './ArtworkInput'
 
-const btn='rounded-md border border-slate-400/40 px-2.5 py-1.5 hover:bg-sky-500/10 disabled:opacity-40'
+const btn='rounded-md bg-slate-400/10 px-2.5 py-1.5 hover:bg-sky-500/10 disabled:opacity-40'
 const pages=['内容','预览','外观'] as const
 
 // References to immutable drafts share their images. Limit both steps and distinct image bytes.
@@ -55,6 +58,8 @@ export default function Workbench({data,library,change,newId,saved}:{
   const [compare,setCompare]=useState('')
   const report=useRef<HTMLSpanElement>(null)
   const [format,setFormat]=useState<ImageFormat>('png')
+  const [present,setPresent]=useState(false)
+  const [more,setMore]=useState(false)
   const [locked,setLocked]=useState(false)
   const dims=dimensions(layout,data.type)
   const scale=zoom?zoom/100:Math.min(1,Math.max(.2,(width-(guides?42:12))/dims.width))
@@ -75,7 +80,7 @@ export default function Workbench({data,library,change,newId,saved}:{
     })
     observer.observe(host)
     const update=()=>{
-      if(report.current)report.current.textContent=card.dataset.layoutError||card.dataset.printHint||'排版正常'
+      if(report.current)report.current.textContent=card.dataset.layoutError||card.dataset.printHint||''
     }
     const monitor=new MutationObserver(update)
     monitor.observe(card,{attributes:true,attributeFilter:['data-layout-error','data-print-hint','data-face']})
@@ -84,6 +89,8 @@ export default function Workbench({data,library,change,newId,saved}:{
   },[])
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
+      if(e.key==='Escape' && !more){setPresent(false);setCompare('')}
+      if(more||compare||present)return
       if(!(e.ctrlKey||e.metaKey)||e.altKey||locked||e.isComposing)return
       if(e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable=true]'))return
       const k=e.key.toLowerCase()
@@ -91,7 +98,7 @@ export default function Workbench({data,library,change,newId,saved}:{
     }
     window.addEventListener('keydown',key)
     return ()=>window.removeEventListener('keydown',key)
-  },[undo,redo,locked])
+  },[undo,redo,locked,more,compare,present])
 
   function locate(target:HTMLElement){
     const el=target.closest<HTMLElement>('[data-region]')
@@ -143,9 +150,16 @@ export default function Workbench({data,library,change,newId,saved}:{
     try{await (copy?copyImageToClipboard('preview-editor'):saveCardAsImage('preview-editor',data,data.name,format))}
     finally{frame.style.zoom=old;setLocked(false)}
   }
-  const other=compare==='before'?before:compare==='mode'?switchMode(data,!layout.printMode)
+  const gear=data.type===CardType.EXTERNAL_GEAR?data as ExternalGearData:null
+  const changes=gear && gearChanges(gear)
+  const activePreview=compare==='activation' && gear && changes?.enabled ? {
+    ...gear, hasTransposition:false,
+    ...(changes.weapon?{damage:gear.transDamage||gear.damage,trait:gear.transTrait||gear.trait,range:gear.transRange||gear.range}:{}),
+    ...(changes.armor?{armorScore:changes.armorScore||gear.armorScore,thresholdBonus:gear.transThresholdBonus||gear.thresholdBonus}:{})
+  }:null
+  const other=compare==='activation'&&gear?{...gear,hasTransposition:false,activeFeature:''}:compare==='before'?before:compare==='mode'?switchMode(data,!layout.printMode)
     :compare==='theme'?{...data,workshopLayout:{...layout,theme:'classic' as const,frameStyle:undefined}}
-    :{...data,workshopLayout:{...defaultLayout,printMode:layout.printMode,printSize:layout.printSize}}
+    :{...data,workshopLayout:automaticLayout(layout)}
   return <ArtworkContext.Provider value={{card:data,library,apply}}>
     <div className="wc flex-1 min-h-0 flex flex-col" ref={root} data-tab={tab}>
       <style>{`
@@ -156,7 +170,13 @@ export default function Workbench({data,library,change,newId,saved}:{
         .dark .wc-grid{color:#e2e8f0}
         .wc .dh-face{color:#101820}
         .dark .wc .dh-face{color:#e2e8f0}
-        .wc .wc-look summary{cursor:pointer}
+        .wc .wc-look summary{cursor:pointer;font-weight:600;padding-block:7px}
+        .wc-look details{border:0;border-top:1px solid #94a3b838;padding:4px 0;margin:0}
+        .wc-look p{font-size:12px;line-height:1.6;color:#64748b}
+        .dark .wc-look p{color:#a1a1aa}
+        .wc .wc-look button:not([aria-pressed]){border-color:transparent;background:#94a3b81a;border-radius:6px}
+        .wc-preview .dh-face{filter:drop-shadow(0 5px 8px #0f172a18)}
+        .wc-preview .dh-face>[id]{box-shadow:none}
         .wc-look label,.wc-look button{cursor:pointer}
         .wc-grid{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;min-height:0;flex:1}
         .wc-grid>section{overflow:auto;min-width:0;min-height:0;padding:12px;scrollbar-width:thin}
@@ -185,7 +205,7 @@ export default function Workbench({data,library,change,newId,saved}:{
           .wc[data-tab=预览] .wc-look{display:none}
         }
         @container(min-width:1190px){
-          .wc-grid{grid-template-columns:minmax(350px,1fr) minmax(440px,1.12fr) minmax(345px, .94fr)}
+          .wc-grid{grid-template-columns:minmax(350px,1fr) minmax(440px,1.32fr) minmax(345px, .94fr)}
           .wc .wc-grid>section.wc-content,.wc .wc-grid>section.wc-look{display:block}
           .wc .wc-grid>section.wc-look{grid-area:1/3}
           .wc-tab{display:none}
@@ -197,9 +217,10 @@ export default function Workbench({data,library,change,newId,saved}:{
         <button className={btn} disabled={!redo} onClick={redo}>重做</button>
         <select aria-label="排版对比" className={btn+' bg-transparent'} value={compare} onChange={e=>setCompare(e.target.value)}>
           <option value="">对比</option><option value="before" disabled={!before}>调整前后</option><option value="auto">自动排版</option>
+          {(gear?.activeFeature||changes?.enabled&&(changes.weapon||changes.armor)) && <option value="activation">激活前后</option>}
           <option value="mode">电子与印刷</option><option value="theme">经典与当前主题</option>
         </select>
-        <span className="ml-auto text-xs">{saved?'已保存':'未保存'} · {layout.printMode?'实体印刷':'电子卡牌'} · <span ref={report} role="status"/></span>
+        <span className="ml-auto text-xs">{saved?'已保存':'未保存'} · {layout.printMode?'实体印刷':'电子卡牌'} <span className="text-amber-700 dark:text-amber-300" ref={report} role="status"/></span>
       </div>
       <div className="wc-grid">
         <section className="wc-content"><div className="bg-white dark:bg-zinc-900 rounded-xl p-4 border border-slate-400/30">
@@ -207,7 +228,7 @@ export default function Workbench({data,library,change,newId,saved}:{
         </div></section>
         <section className={'wc-preview '+(guides&&!locked?'wc-guided':'')} style={{'--view':scale,'--safe':dims.width*3/(layout.printSize?.width??63)+'px','--bleed':dims.width*2/(layout.printSize?.width??63)+'px'} as React.CSSProperties}>
           <div className="flex items-center justify-center gap-2 flex-wrap text-sm">
-            <strong>实时预览</strong>
+            <button className={btn} onClick={()=>setPresent(true)}>展示卡面</button>
             <select className={btn+' bg-transparent'} aria-label="预览缩放" value={zoom} onChange={e=>setZoom(+e.target.value)}>
               <option value={0}>适合宽度</option>{[50,75,100,125,150,200].map(x=><option key={x} value={x}>{x}%</option>)}
             </select>
@@ -253,10 +274,11 @@ export default function Workbench({data,library,change,newId,saved}:{
           {dragLabel&&<div className="text-center text-xs">{dragLabel}</div>}
           <div className="flex flex-wrap justify-center gap-2 text-sm">
             <select aria-label="下载格式" disabled={locked} className={btn} value={format} onChange={e=>setFormat(e.target.value as ImageFormat)}>
-              <option value="png">可编辑 PNG</option><option value="pure">纯图片 PNG</option><option value="webp">WebP</option>
+              <option value="png">继续编辑 · PNG</option><option value="pure">发给玩家 · 纯图片 PNG</option><option value="webp">轻量分享 · WebP</option>
             </select>
             <button disabled={locked} className={btn} onClick={()=>output(true)}>复制图片</button>
             <button disabled={locked} className="rounded-md bg-sky-800 px-6 py-2 text-white" onClick={()=>output(false)}>下载卡牌</button>
+            <button disabled={locked} className={btn} onClick={()=>setMore(true)}>打印与更多导出</button>
           </div>
         </section>
         <section className="wc-look">
@@ -264,12 +286,21 @@ export default function Workbench({data,library,change,newId,saved}:{
             blank={()=>{if(confirm('新建空白卡？未保存的内容会丢失。'))change(blankCard(data.type,newId()))}}/>
         </section>
       </div>
+      {present && createPortal(<div role="dialog" aria-modal="true" aria-label="玩家展示" className="fixed inset-0 z-[100] overflow-auto bg-slate-950 p-3 text-slate-100">
+        <div className="flex justify-end"><button className={btn} onClick={()=>setPresent(false)}>退出展示</button></div>
+        <div className="mx-auto w-fit max-w-full text-center py-4 [&_.dh-face]:text-slate-900 dark:[&_.dh-face]:text-slate-100" style={{zoom:Math.min(1.5,(window.innerWidth-34)/dims.width)}}>
+          <CardPreview data={data} elementId="player-card"/>
+        </div>
+      </div>,document.body)}
+      {more && createPortal(<div role="dialog" aria-modal="true" aria-label="导出当前卡牌" className="fixed inset-0 z-[100] overflow-auto bg-slate-100 dark:bg-zinc-950">
+        <BatchStudio single={data} library={library} close={()=>setMore(false)}/>
+      </div>,document.body)}
       {compare && other && <div className="fixed inset-0 z-50 bg-black/65 overflow-auto p-4" role="dialog" aria-label="卡面比较">
         <div className="mx-auto max-w-5xl p-4 rounded-xl bg-white dark:bg-zinc-900">
           <button className={btn} onClick={()=>setCompare('')}>关闭对比</button>
           <div className="flex gap-4 flex-wrap justify-center mt-3">
-            <div className="max-w-full">{compare==='before'?'调整前':compare==='mode'?layout.printMode?'电子':'印刷':compare==='auto'?'自动排版':'经典主题'}<CardPreview data={other} elementId="compare-original"/></div>
-            <div className="max-w-full">当前效果<CardPreview data={data} elementId="compare-current"/></div>
+            <div className="max-w-full">{compare==='activation'?'激活前':compare==='before'?'调整前':compare==='mode'?layout.printMode?'电子':'印刷':compare==='auto'?'自动排版':'经典主题'}<CardPreview data={other} elementId="compare-original"/></div>
+            <div className="max-w-full">{compare==='activation'?'激活后':'当前效果'}<CardPreview data={activePreview||data} elementId="compare-current"/></div>
           </div>
         </div>
       </div>}

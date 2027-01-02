@@ -60,7 +60,7 @@ function extractCustomCardsFromSheet(sheet: SheetData): any[] {
               tier: aug.tier || 'T1',
               cyberType: aug.cyberType || '植入体',
               zone: aug.zone || zoneKey,
-              slots: aug.slots || 1,
+              slots: aug.slots ?? 1,
               effect: aug.effect || '',
               description: aug.description || '',
               compCost: aug.compCost || '',

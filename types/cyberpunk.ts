@@ -13,6 +13,8 @@ export type AugmentationType = 'bionic' | 'implant' | 'fashion' | 'custom'
 
 // 单件义体/元件数据结构（开放式，支持自定义与卡牌工坊V3、官方战利品跨界直装）
 export interface CyberpunkAugmentation {
+  sourceCardId?: string
+  sourceUpdatedAt?: number
   id: string
   name: string
   icon?: string // 自定义正方形图标/图片URL或Base64
@@ -75,6 +77,7 @@ export interface CyberpunkIllegalModData {
 
 // 外置装备数据结构 (武器/护甲/副手/无人机/挂载等，具有基础特性与激活双态机制)
 export interface CyberpunkExternalGear {
+  sourceUpdatedAt?: number
   id: string
   name: string
   icon?: string // 自定义正方形图标

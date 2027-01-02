@@ -356,7 +356,7 @@ export function CardWorkshopApp() {
                   </button>
                   <button aria-label="导出 JSON" onClick={exportJson} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors shadow-sm">
                     <FileJson size={14} />
-                    <span className="hidden sm:inline">导出 JSON</span>
+                    <span className="hidden sm:inline">备份 JSON</span>
                   </button>
                   <button onClick={handleSaveClick} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-amber-600 border border-blue-600 dark:border-amber-600 rounded-md hover:bg-blue-700 dark:hover:bg-amber-700 transition-colors shadow-sm">
                     <Save size={14} />

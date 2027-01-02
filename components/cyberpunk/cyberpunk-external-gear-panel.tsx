@@ -1,5 +1,6 @@
 "use client"
 
+import { effectiveGearStats } from '@/lib/vault/cross-flavor-equipper'
 import React, { useState } from 'react'
 import type { CyberpunkExternalGear, CyberpunkSheetExtension } from '../../types/cyberpunk'
 import { CYBERPUNK_TIER_EQUIP_SLOTS } from '../../lib/cyberpunk/tier-constants'
@@ -201,25 +202,13 @@ export function CyberpunkExternalGearPanel({
             const isExpanded = expandedGearId === gear.id
 
             // 是否有激活转置
-            const hasTransposition = Boolean(
-              gear.activeTransposition &&
-              (gear.activeTransposition.weaponStats?.damage ||
-               gear.activeTransposition.armorStats?.armorScore !== undefined ||
-               gear.activeTransposition.armorStats?.thresholdBonusText)
-            )
-
-            // 当前有效数值（激活状态且有转置时显示转置数值）
-            const displayDamage = (gear.active && gear.activeTransposition?.weaponStats?.damage)
-              ? gear.activeTransposition.weaponStats.damage
-              : gear.weaponStats?.damage
-
-            const displayArmorScore = (gear.active && gear.activeTransposition?.armorStats?.armorScore !== undefined)
-              ? gear.activeTransposition.armorStats.armorScore
-              : gear.armorStats?.armorScore
-
-            const displayThresholdText = (gear.active && gear.activeTransposition?.armorStats?.thresholdBonusText)
-              ? gear.activeTransposition.armorStats.thresholdBonusText
-              : (gear.armorStats?.thresholdBonusText || (gear.armorStats?.majorThreshold ? `+${gear.armorStats.majorThreshold}/+${gear.armorStats.severeThreshold || 0}` : ''))
+            const trans=gear.activeTransposition
+            const hasTransposition=Boolean(trans?.weaponStats || trans?.armorStats)
+            const stats=effectiveGearStats(gear)
+            const displayDamage=stats.damage
+            const displayArmorScore=stats.armorScore
+            const displayThresholdText=stats.thresholdBonusText ||
+              (stats.majorThreshold!=null ? `+${stats.majorThreshold}/+${stats.severeThreshold??0}` : '')
 
             return (
               <div
@@ -308,7 +297,7 @@ export function CyberpunkExternalGearPanel({
                         ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
                         : 'bg-red-500/15 text-red-300 border-red-500/30'
                     }`}>
-                      {gear.weaponStats?.trait || '敏捷'} {displayDamage} {gear.weaponStats?.burden || '单手'}
+                      {stats.trait || '敏捷'} {displayDamage} {stats.burden || '单手'}
                       {gear.active && hasTransposition && <span className="ml-1 text-cyan-400">⚡转置</span>}
                     </span>
                   )}
@@ -429,7 +418,9 @@ export function CyberpunkExternalGearPanel({
                     )}
                     {hasTransposition && (
                       <div className="text-[10px] text-amber-400/90 font-mono">
-                        转置数值: 伤害 {gear.activeTransposition?.weaponStats?.damage || '-'} | 护甲 {gear.activeTransposition?.armorStats?.armorScore || '-'} (阈值 {gear.activeTransposition?.armorStats?.thresholdBonusText || '-'})
+                        激活后 {[trans?.weaponStats?.trait, trans?.weaponStats?.range, trans?.weaponStats?.damage,
+                          trans?.armorStats?.armorScore!=null && '护甲 '+trans.armorStats.armorScore,
+                          trans?.armorStats?.thresholdBonusText].filter(Boolean).join(' · ')}
                       </div>
                     )}
                     {gear.cost && (

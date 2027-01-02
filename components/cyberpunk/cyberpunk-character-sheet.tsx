@@ -1,5 +1,6 @@
 "use client"
 
+import { effectiveGearStats } from '@/lib/vault/cross-flavor-equipper'
 import React, { useState, useEffect } from 'react'
 import { useSheetStore, type WeaponSelectionInput, type ArmorSelectionInput } from '@/lib/sheet-store'
 import type { CyberpunkSheetExtension } from '@/types/cyberpunk'
@@ -407,16 +408,10 @@ export function CyberpunkCharacterSheet() {
       '知识': 'knowledge',
     }
 
-    const isTrans = Boolean(gear.active && gear.activeTransposition?.weaponStats)
-    const effectiveDamage = (isTrans && gear.activeTransposition?.weaponStats?.damage)
-      ? gear.activeTransposition.weaponStats.damage
-      : (gear.weaponStats?.damage || 'd8')
-    const effectiveRange = (isTrans && gear.activeTransposition?.weaponStats?.range)
-      ? gear.activeTransposition.weaponStats.range
-      : (gear.weaponStats?.range || '近战')
-    const effectiveTraitStr = (isTrans && gear.activeTransposition?.weaponStats?.trait)
-      ? gear.activeTransposition.weaponStats.trait
-      : (gear.weaponStats?.trait || '')
+    const stats=effectiveGearStats(gear)
+    const effectiveDamage=stats.damage || 'd8'
+    const effectiveRange=stats.range || '近战'
+    const effectiveTraitStr=stats.trait || ''
     const resolvedTrait = traitMap[effectiveTraitStr] || effectiveTraitStr || 'agility'
 
     const featuresList: string[] = []
@@ -435,9 +430,9 @@ export function CyberpunkCharacterSheet() {
           tier: (gear.tier as any) || 'T1',
           weaponType: slot,
           trait: resolvedTrait as any,
-          damageType: (gear.weaponStats?.damageType === '魔法' ? 'magic' : 'physical') as any,
+          damageType: (stats.damageType === '魔法' ? 'magic' : 'physical') as any,
           range: (effectiveRange === '近战' ? 'melee' : effectiveRange || 'melee') as any,
-          burden: (gear.weaponStats?.burden === '双手' ? 'twoHanded' : gear.weaponStats?.burden === '副手' ? 'offHand' : 'oneHanded') as any,
+          burden: (stats.burden === '双手' ? 'twoHanded' : stats.burden === '副手' ? 'offHand' : 'oneHanded') as any,
           damage: effectiveDamage,
           featureName: gear.name,
           description: featuresList.join('\n\n'),
@@ -450,16 +445,10 @@ export function CyberpunkCharacterSheet() {
 
   // 将外置装备快速挂载到战术护甲插槽
   const handleEquipExternalToCombatArmor = (gear: CyberpunkExternalGear) => {
-    const isTrans = Boolean(gear.active && gear.activeTransposition?.armorStats)
-    const effectiveArmor = (isTrans && gear.activeTransposition?.armorStats?.armorScore !== undefined)
-      ? gear.activeTransposition.armorStats.armorScore
-      : (gear.armorStats?.armorScore ?? 3)
-    const effectiveMinor = (isTrans && gear.activeTransposition?.armorStats?.majorThreshold !== undefined)
-      ? gear.activeTransposition.armorStats.majorThreshold
-      : (gear.armorStats?.majorThreshold ?? 6)
-    const effectiveMajor = (isTrans && gear.activeTransposition?.armorStats?.severeThreshold !== undefined)
-      ? gear.activeTransposition.armorStats.severeThreshold
-      : (gear.armorStats?.severeThreshold ?? 13)
+    const stats=effectiveGearStats(gear)
+    const effectiveArmor=stats.armorScore ?? 3
+    const effectiveMinor=stats.majorThreshold ?? 6
+    const effectiveMajor=stats.severeThreshold ?? 13
 
     const featuresList: string[] = []
     if (gear.feature) featuresList.push(`[普通特性] ${gear.feature}`)

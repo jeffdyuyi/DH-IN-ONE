@@ -1,5 +1,8 @@
 "use client"
 
+import { vaultStorage } from '@/lib/vault/vault-storage'
+import type { VaultCard } from '@/lib/vault/vault-types'
+import { effectiveGearStats, installedGear, installedAugmentation } from '@/lib/vault/cross-flavor-equipper'
 import React, { useState } from 'react'
 import { useSheetStore } from '@/lib/sheet-store'
 import type {
@@ -8,10 +11,7 @@ import type {
   CyberpunkExternalGear,
   CyberpunkSheetExtension,
 } from '@/types/cyberpunk'
-import {
-  CYBERPUNK_TIER_SLOTS,
-  CYBERPUNK_TIER_EQUIP_SLOTS,
-} from '../../lib/cyberpunk/tier-constants'
+import { getZoneSlotLimit } from '@/lib/cyberpunk/cyberpunk-data-normalizer'
 import { CyberpunkPortraitFrame } from './cyberpunk-portrait-frame'
 import { CyberpunkSquareIcon } from './cyberpunk-square-icon'
 import { CyberpunkCardDisplay } from './cyberpunk-card-display'
@@ -74,16 +74,7 @@ export function CyberpunkEquipmentHud({
   const setFormData = useSheetStore((state) => state.setSheetData)
 
   const currentTier = cyberpunkData.tier || 'T1'
-  const defaultZoneSlots = CYBERPUNK_TIER_SLOTS[currentTier] || 2
-  const defaultEquipSlots = CYBERPUNK_TIER_EQUIP_SLOTS[currentTier] || 2
-
-  // 各部位槽位上限（优先读取用户手动微调的上限，若无则按规则位阶基准）
-  const getZoneCapacity = (zoneKey: CyberpunkBodyZoneKey | 'external'): number => {
-    if (cyberpunkData.zoneSlotLimits && cyberpunkData.zoneSlotLimits[zoneKey] !== undefined) {
-      return cyberpunkData.zoneSlotLimits[zoneKey]!
-    }
-    return zoneKey === 'external' ? defaultEquipSlots : defaultZoneSlots
-  }
+  const getZoneCapacity = (zoneKey: CyberpunkBodyZoneKey) => getZoneSlotLimit(cyberpunkData,zoneKey)
 
   // 手动调整指定部位槽位上限
   const handleAdjustZoneCapacity = (zoneKey: CyberpunkBodyZoneKey | 'external', delta: number) => {
@@ -115,9 +106,61 @@ export function CyberpunkEquipmentHud({
   const usedExternalSlots = externalGears
     .filter((g) => g.active)
     .reduce(
-      (sum, g) => sum + (g.slots !== undefined && !isNaN(Number(g.slots)) ? Math.max(0, Number(g.slots)) : 1),
+      (sum, g) => sum + (Math.max(0,g.slots??g.slotCost??1)),
       0
     )
+
+  // Only cards explicitly linked during installation are eligible for refresh.
+  const links=[
+    ...externalGears.map(item=>({item,zone:null})),
+    ...Object.entries(cyberpunkData.zones??{}).flatMap(([key,group])=>
+      (group?.augmentations??[]).map(item=>({item,zone:key as CyberpunkBodyZoneKey})))
+  ].filter(({item})=>item.sourceCardId && item.sourceUpdatedAt!=null)
+  const sourceKeys=JSON.stringify([...new Set(links.map(({item})=>item.sourceCardId))])
+  const [sources,setSources]=useState(new Map<string,VaultCard>())
+  React.useEffect(()=>{
+    const ids:string[]=JSON.parse(sourceKeys)
+    if(!ids.length)return
+    let request=0
+    async function refresh(){
+      const ticket=++request
+      try{
+        const cards=await Promise.all(ids.map(id=>vaultStorage.getCardById(id)))
+        if(ticket===request)setSources(new Map(cards.flatMap(card=>card?[[card.id,card] as const]:[])))
+      }catch{if(ticket===request)setSources(new Map())}
+    }
+    void refresh()
+    const unsubscribe=vaultStorage.subscribe(refresh)
+    window.addEventListener('focus',refresh)
+    return ()=>{request++;unsubscribe();window.removeEventListener('focus',refresh)}
+  },[sourceKeys])
+
+  function syncSource({item,zone}:typeof links[number],source:VaultCard){
+    const confirmChange=(cost:number)=>confirm('更新「'+item.name+'」为「'+source.name+'」？槽位 '+(item.slotCost??item.slots??1)+' → '+cost+'。将替换卡牌资料，保留安装位置和激活状态。战斗栏需另行同步。')
+    if(zone){
+      const group=cyberpunkData.zones?.[zone]
+      if(!group || !['cyberware','loot'].includes(source.category))return alert('来源类型已变，请重新安装')
+      const fresh=installedAugmentation(source,zone)
+      const cost=fresh.slots??1
+      const other=group.augmentations.reduce((n,a)=>n+(a===item?0:a.slotCost??a.slots??1),0)
+      if(other+cost>getZoneCapacity(zone))return alert('更新后将超出部位槽位上限')
+      if(!confirmChange(cost))return
+      const augmentations=group.augmentations.map(a=>a===item?{...a,...fresh,id:a.id,slotCost:cost}:a)
+      onChangeCyberpunk({...cyberpunkData,zones:{...cyberpunkData.zones,[zone]:{...group,augmentations}}})
+    }else{
+      if(!['external_gear','weapon','armor','cyberware'].includes(source.category))return alert('来源类型已变，请重新安装')
+      const fresh=installedGear(source)
+      const cost=fresh.slots??0
+      const gear=externalGears.find(g=>g===item)
+      if(!gear)return
+      if(gear.active && usedExternalSlots-(gear.slots??gear.slotCost??1)+cost>getZoneCapacity('external'))return alert('请先停用装备或腾出激活槽位')
+      if(!confirmChange(cost))return
+      const externalGear=externalGears.map(g=>g===gear?{...g,...fresh,id:g.id,active:g.active,slotCost:cost}:g)
+      onChangeCyberpunk({...cyberpunkData,externalGear})
+    }
+    setPinnedItem(null)
+    setHoveredItem(null)
+  }
 
   // 主武器、副武器、战术护甲
   const primaryWeapon = formData.equipment?.weaponSlots?.primary
@@ -312,6 +355,13 @@ export function CyberpunkEquipmentHud({
 
   return (
     <div className="space-y-4 font-sans text-slate-100 relative pb-28 sm:pb-36">
+      {links.map(link=>{
+        const source=sources.get(link.item.sourceCardId!)
+        if(!source||source.updatedAt<=link.item.sourceUpdatedAt!)return null
+        return <button key={link.item.id} className="rounded border border-amber-400/50 px-3 py-2 text-sm text-amber-300" onClick={()=>syncSource(link,source)}>
+          {link.item.name} · 来源卡已更新，查看并同步
+        </button>
+      })}
       {/* ======================= 三列平级紧凑网格布局 ======================= */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         {/* ======================= 左侧列 (4/12)：上肢、下肢、主手、副手 ======================= */}
@@ -638,7 +688,8 @@ export function CyberpunkEquipmentHud({
             <div className="flex flex-wrap gap-2 items-center">
               {externalGears.map((gear, idx) => {
                 const isPinned = pinnedItem?.id === gear.id
-                const slotCost = gear.slots !== undefined ? gear.slots : 1
+                const stats=effectiveGearStats(gear)
+                const slotCost = gear.slots ?? gear.slotCost ?? 1
                 const itemDetail: ActiveItemDetail = {
                   id: gear.id || `external-${idx}`,
                   name: gear.name,
@@ -648,14 +699,14 @@ export function CyberpunkEquipmentHud({
                   typeLabel: gear.cyberType || '外置装备',
                   zoneName: gear.zone || '通用挂载',
                   slotCost,
-                  trait: gear.weaponStats?.trait,
-                  damage: gear.weaponStats?.damage,
-                  range: gear.weaponStats?.range,
-                  burden: gear.weaponStats?.burden,
-                  damageType: gear.weaponStats?.damageType,
-                  armorScore: gear.armorStats?.armorScore,
-                  majorThreshold: gear.armorStats?.majorThreshold,
-                  severeThreshold: gear.armorStats?.severeThreshold,
+                  trait: stats.trait,
+                  damage: stats.damage,
+                  range: stats.range,
+                  burden: stats.burden,
+                  damageType: stats.damageType,
+                  armorScore: stats.armorScore,
+                  majorThreshold: stats.majorThreshold,
+                  severeThreshold: stats.severeThreshold,
                   rulesText: gear.effect || gear.description,
                   description: gear.description,
                   onReplace: () => onOpenSelectModal('external', undefined, idx),

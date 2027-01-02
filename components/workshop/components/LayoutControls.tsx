@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { CardData, CardLayout, CardType } from '../types'
-import { themeKey, finishes, surfaces, backs, defaultLayout, themes, cardWarnings, dimensions, defaults, fields, fitCard, layoutFields } from '../layout'
+import { automaticLayout, themeKey, finishes, surfaces, backs, defaultLayout, themes, cardWarnings, dimensions, defaults, fields, fitCard, layoutFields } from '../layout'
 import { TOOL_CONFIG } from '../constants'
 import { Badge, Ornament, OrnamentControls, frameOf, decorated, nativeIcon } from './Ornaments'
 
@@ -41,59 +41,47 @@ export function LayoutControls({ data, edit, blank, artwork, mode }: {
     try { setSaved(presets(data.type, change)); setError('') }
     catch {
       if (!change) setSaved(new Map())
-      setError('无法读取或写入预设，请检查浏览器存储。当前卡牌仍可编辑。')
+      setError('无法读取或写入模板，请检查浏览器存储。当前卡牌仍可编辑。')
     }
   }, [data.type])
   useEffect(() => { refresh() }, [refresh])
   const warnings = cardWarnings(data)
+  const themeChoices=(common:boolean)=><div className="grid gap-2 py-1 [grid-template-columns:repeat(auto-fit,minmax(82px,1fr))]">
+    {Object.entries(themes).filter(([key])=>['classic','clear','ink','parchment','industrial','custom'].includes(key)===common)
+      .map(([key,[label,paper,accent]])=>{
+        const tech=nativeIcon(data.type)&&key==='classic'
+        return <button key={key} type="button" aria-pressed={themeKey(layout)===key}
+          className="flex items-center justify-center gap-1 text-xs rounded-lg px-1 py-2 bg-slate-400/10 hover:bg-sky-500/15 aria-pressed:ring-2 aria-pressed:ring-sky-600"
+          onClick={()=>edit({...layout,theme:key as CardLayout['theme']})}>
+          <span className="shrink-0 w-3.5 h-5 rounded-sm border-l-4 shadow-sm" style={{background:tech?themes.industrial[1]:paper,borderColor:tech?themes.industrial[2]:accent}}/>{label}
+        </button>
+      })}
+  </div>
   return <div className="rounded-xl border border-slate-400/40 p-4 text-sm space-y-3 bg-white dark:bg-zinc-900">
-    <div className="flex flex-wrap gap-2 items-center">
-      <strong>卡牌排版</strong>
+    <div className="flex justify-between flex-wrap gap-2 items-center">
+      <strong>外观与排版</strong>
       <button className={button} onClick={blank}>新建空白卡</button>
     </div>
     {warnings.length > 0 && <p className="text-amber-700 dark:text-amber-300">检查建议 · {warnings.join('，')}</p>}
     <div className="flex gap-3 flex-wrap">
-      <strong>卡牌用途</strong>
+      <strong>用途</strong>
       <label><input type="radio" name="purpose" checked={!layout.printMode} onChange={()=>mode(false)}/> 电子卡牌</label>
       <label><input type="radio" name="purpose" checked={!!layout.printMode} onChange={()=>mode(true)}/> 实体印刷</label>
       <div className="w-full flex flex-wrap gap-3">
         {([['showArt','插画',true],['showIcon','分类图标',nativeIcon(data.type)],['showBack','装饰卡背',!!(data.workshopBack||layout.backMode)]] as const).map(([key,title,fallback])=>
           <label key={key}><input type="checkbox" checked={layout[key]??fallback} onChange={e=>edit({...layout,[key]:e.target.checked})}/> {title}</label>)}
       </div>
-      <p>取消勾选保留图片和设置。无插画时不占位，未上传卡背时显示卡牌类型。规则续文优先。</p>
+      <p>关闭后保留素材，规则续文优先。</p>
       <label>长文处理 <select className={button} value={layout.continueBack==null?'auto':layout.continueBack?'both':'one'}
         onChange={e=>edit({...layout,continueBack:e.target.value==='auto'?undefined:e.target.value==='both'})}>
         <option value="auto">自动续到背面</option><option value="both">优先双面</option><option value="one">保持单面</option>
       </select></label>
-      <p>{layout.printMode?'默认 63 × 88 mm · 字号缩至下限仍溢出时尝试双面。':'电子卡保持字号，超过 4800 像素优先续到背面，超长单面才分段。'} 手动指定的背面区域优先。</p>
+      {layout.printMode && <p>成品 {layout.printSize?.width??63} × {layout.printSize?.height??88} mm · 固定尺寸</p>}
     </div>
-    <div>
-      <details className="mb-3">
-        <summary className="cursor-pointer font-bold">材质与卡背</summary>
-        <div className="flex flex-wrap items-center gap-3 py-2">
-          {([['finish','工艺',finishes,'plain'],['surface','区域',surfaces,'paper'],['backMode','卡背',backs,data.workshopBack?'image':'label']] as const).map(([key,title,items,fallback])=>
-            <label key={key}>{title} <select className={button} value={layout[key]??fallback} onChange={e=>edit({...layout,[key]:e.target.value,...(key==='backMode'?{showBack:true}:{})})}>
-              {key==='finish' && layout.finish && !Object.hasOwn(finishes,layout.finish) && <option value={layout.finish}>材质缺失</option>}
-              {Object.entries(items).map(([id,text])=><option key={id} value={id}>{text}</option>)}</select></label>)}
-          {['deck','mix'].includes(layout.backMode??'') && <input className={button} maxLength={60} placeholder="背面文字 · 留空沿用卡组或分类" value={layout.backText??''} onChange={e=>edit({...layout,backText:e.target.value})}/>}
-          {layout.backMode==='image'&&!data.workshopBack && <span>请在下方上传装饰卡背，未上传时显示分类。</span>}
-          {layout.finish && Object.hasOwn(finishes,layout.finish) && layout.finish!=='plain' && <>
-            <label><input type="checkbox" checked={!layout.finishOff} onChange={()=>edit({...layout,finishOff:!layout.finishOff})}/> 启用工艺</label>
-            <label><input type="checkbox" checked={!!layout.dynamic} onChange={()=>edit({...layout,dynamic:!layout.dynamic})}/> 卡册动态光泽</label>
-            {([['strength','强度',0,100,40],['angle','角度',0,360,layout.finish==='scan'?180:125],['density','密度',1,10,5]] as const).map(([key,title,min,max,val])=>
-              <label key={key}>{title} {layout[key]??val} <input type="range" min={min} max={max} value={layout[key]??val} onChange={e=>edit({...layout,[key]:+e.target.value})}/></label>)}
-            <label>光色 <input type="color" value={layout.sheen??finishStyle({...layout,finishOff:false,strength:100})['--glint']} onChange={e=>edit({...layout,sheen:e.target.value})}/></label>
-            <button className={button} onClick={()=>edit({...layout,sheen:undefined})}>默认光色</button>
-            <small>仅模拟工艺。插画和图标区域需启用相应素材。规则续面优先。</small>
-          </>}
-        </div>
-      </details>
-      <strong>主题与插画</strong>
-      <div className="flex flex-wrap gap-2 py-3">
-        {Object.entries(themes).map(([key,[label,paper,accent]])=>
-          <button key={key} aria-pressed={(layout.theme??'classic')===key} className={button+' aria-pressed:bg-sky-700 aria-pressed:text-white'}
-            onClick={()=>edit({...layout,theme:key as CardLayout['theme']})}><span className="inline-block w-3 h-3 rounded-full border-2 mr-1" style={{background:nativeIcon(data.type)&&key==='classic'?themes.industrial[1]:paper,borderColor:nativeIcon(data.type)&&key==='classic'?themes.industrial[2]:accent}}/>{label}</button>)}
-      </div>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between"><strong>主题</strong><span className="text-xs">{themes[themeKey(layout)][0]}</span></div>
+      {themeChoices(true)}
+      <details><summary>更多主题</summary>{themeChoices(false)}</details>
       {layout.theme==='custom' && <div className="flex flex-wrap gap-2">
         <label>纸色 <input type="color" value={layout.paper??'#fffaf0'} onChange={e=>edit({...layout,paper:e.target.value})}/></label>
         <label>强调色 <input type="color" value={layout.accent??'#864320'} onChange={e=>edit({...layout,accent:e.target.value})}/></label>
@@ -104,17 +92,37 @@ export function LayoutControls({ data, edit, blank, artwork, mode }: {
           <option value="double">双线</option><option value="solid">单线</option><option value="none">无框</option>
         </select>
       </div>}
+      <details className="mb-3">
+        <summary className="cursor-pointer font-bold">材质与卡背</summary>
+        <div className="flex flex-wrap items-center gap-3 py-2">
+          {([['finish','工艺',finishes,'plain'],['surface','区域',surfaces,'paper'],['backMode','卡背',backs,data.workshopBack?'image':'label']] as const).map(([key,title,items,fallback])=>key==='surface'&&(!layout.finish||layout.finish==='plain'||layout.finishOff)?null:
+            <label key={key}>{title} <select className={button} value={layout[key]??fallback} onChange={e=>edit({...layout,[key]:e.target.value,...(key==='backMode'?{showBack:true}:{})})}>
+              {key==='finish' && layout.finish && !Object.hasOwn(finishes,layout.finish) && <option value={layout.finish}>材质缺失</option>}
+              {Object.entries(items).map(([id,text])=><option key={id} value={id}>{text}</option>)}</select></label>)}
+          {['deck','mix'].includes(layout.backMode??'') && <input className={button} maxLength={60} placeholder="背面文字 · 留空沿用卡组或分类" value={layout.backText??''} onChange={e=>edit({...layout,backText:e.target.value})}/>}
+          {layout.backMode==='image'&&!data.workshopBack && <span>请在下方上传装饰卡背，未上传时显示分类。</span>}
+          {layout.finish && Object.hasOwn(finishes,layout.finish) && layout.finish!=='plain' && <>
+            <label><input type="checkbox" checked={!layout.finishOff} onChange={()=>edit({...layout,finishOff:!layout.finishOff})}/> 启用工艺</label>
+            {!layout.finishOff && <><label><input type="checkbox" checked={!!layout.dynamic} onChange={()=>edit({...layout,dynamic:!layout.dynamic})}/> 卡册动态光泽</label>
+            {([['strength','强度',0,100,40],['angle','角度',0,360,layout.finish==='scan'?180:125],['density','密度',1,10,5]] as const).map(([key,title,min,max,val])=>
+              <label key={key}>{title} {layout[key]??val} <input type="range" min={min} max={max} value={layout[key]??val} onChange={e=>edit({...layout,[key]:+e.target.value})}/></label>)}
+            <label>光色 <input type="color" value={layout.sheen??finishStyle({...layout,finishOff:false,strength:100})['--glint']} onChange={e=>edit({...layout,sheen:e.target.value})}/></label>
+            <button className={button} onClick={()=>edit({...layout,sheen:undefined})}>默认光色</button>
+            <small>仅模拟工艺。插画和图标区域需启用相应素材。规则续面优先。</small></>}
+          </>}
+        </div>
+      </details>
       <OrnamentControls layout={layout} type={data.type} icon={data.icon} edit={edit} upload={src=>artwork('icon',src)}/>
-      {(['workshopArt','workshopBack'] as const).map(key=><div className="flex items-center flex-wrap gap-2 my-2" key={key}>
+      {(['workshopArt','workshopBack'] as const).map(key=>(key==='workshopArt'?layout.showArt===false:layout.showBack===false||layout.backMode==='blank')?null:<div className="flex items-center flex-wrap gap-2 my-2" key={key}>
         <ArtworkInput slot={key} back={key==='workshopBack'} label={key==='workshopArt'?'上传插画':'上传装饰卡背'} onChange={src=>artwork(key,src)}
           ratio={key==='workshopArt'?Math.max(60,(layout.width??base.width)-2*(layout.padding??base.padding)-12)/(layout.artHeight??base.artHeight)
           :dimensions(layout,data.type).width/dimensions(layout,data.type).height}/>
         {data[key] && <button className={button} onClick={()=>artwork(key)}>移除</button>}
       </div>)}
-      <p>本地裁剪压缩，原图上限 10 MB。</p>
+
       </div>
     <details>
-      <summary className="cursor-pointer font-medium py-2">进阶排版、印刷尺寸与预设</summary>
+      <summary className="cursor-pointer font-medium py-2">进阶排版{layout.printMode?'与印刷尺寸':''}</summary>
       {layout.printMode && <div className="flex gap-2 items-center flex-wrap py-2">
         <label><input type="checkbox" checked={!!layout.printSize} onChange={e=>edit({...layout,printSize:e.target.checked?{width:63,height:88}:undefined})}/> 指定成品尺寸（毫米）</label>
         {layout.printSize && (['width','height'] as const).map(k=><Numeric key={k} label={k==='width'?'成品宽':'成品高'} min={20} max={279}
@@ -125,8 +133,8 @@ export function LayoutControls({ data, edit, blank, artwork, mode }: {
       <div className="grid gap-3 my-4">
         {fields.map(k => {
           if (layout.printMode && k==='height') return null
-          if (k==='artHeight' && !data.workshopArt) return null
-          if (['focusX','focusY','zoom'].includes(k) && !data.workshopArt && !('icon' in data && data.icon)) return null
+          if (k==='artHeight' && (!data.workshopArt||layout.showArt===false)) return null
+          if (['focusX','focusY','zoom'].includes(k) && (!data.workshopArt||layout.showArt===false) && !(data.icon&&layout.showIcon!==false)) return null
           const [label,min,max] = layoutFields[k]
           const set = (n?: number) => edit({ ...layout, [k]: n })
           return <div key={k}>
@@ -139,24 +147,21 @@ export function LayoutControls({ data, edit, blank, artwork, mode }: {
         })}
       </div>
       <div className="flex gap-2 flex-wrap">
+        <button className={button} onClick={() => edit(automaticLayout(layout))}>还原自动排版</button>
+      </div>
+    </details>
+    <details><summary>我的模板 · {saved.size}</summary>
+      <div className="pt-2">
         <button className={button} onClick={() => {
-          const next={...layout}
-          for(const key of fields)delete next[key]
-          delete next.fixed
-          delete next.order
-          delete next.regions
-          edit(next)
-        }}>还原自动排版</button>
-        <button className={button} onClick={() => {
-          const name = prompt('本卡种的排版预设名称')?.trim()
-          if (name && (!saved.has(name) || confirm('覆盖同名预设？'))) refresh({ name, layout })
-        }}>保存为预设</button>
+          const name = prompt('本卡种的模板名称')?.trim()
+          if (name && (!saved.has(name) || confirm('覆盖同名模板？'))) refresh({ name, layout })
+        }}>保存当前模板</button>
       </div>
       {error && <p role="alert">{error}</p>}
       {Array.from(saved, ([name, style]) => <div key={name} className="flex flex-wrap items-center gap-2 mt-2">
         <span className="flex-1 break-all">{name}</span>
-        <button className={button} onClick={() => edit({...style,printMode:layout.printMode})}>套用并替换排版</button>
-        <button className={button} onClick={() => { if (confirm('删除预设？已套用的卡牌不受影响。')) refresh({ name }) }}>删除</button>
+        <button className={button} onClick={() => edit({...style,printMode:layout.printMode})}>应用模板</button>
+        <button className={button} onClick={() => { if (confirm('删除模板？已套用的卡牌不受影响。')) refresh({ name }) }}>删除</button>
       </div>)}
     </details>
   </div>
@@ -406,7 +411,7 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
     `}</style>
     {twoSides && decorate && <p>背面已有规则，装饰卡背已停用。</p>}
     {duplex && <button className={button + ' mb-2'} onClick={() => setReverse(!reverse)}>
-      当前{back ? '背面' : '正面'} · 翻面（{split?'下载正反两面':'仅导出当前面'}）</button>}
+      当前{back ? '背面' : '正面'} · 翻面{edit && (split?'（下载双面）':'（仅下载当前面）')}</button>}
     <div className="overflow-auto max-w-full">
       <div className={'dh-face w-fit mx-auto '+(theme==='classic'||cyber?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles}
         data-surface={coat['--coat'] ? layout.surface??'paper':undefined}

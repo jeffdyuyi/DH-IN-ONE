@@ -1,5 +1,6 @@
 "use client"
 
+import { effectiveGearStats } from '@/lib/vault/cross-flavor-equipper'
 import React from 'react'
 import type { SheetData } from '@/lib/sheet-data'
 import type { CyberpunkSheetExtension, CyberpunkAugmentation, CyberpunkExternalGear } from '@/types/cyberpunk'
@@ -127,6 +128,7 @@ export function CyberpunkPrintGearCardsPage({
   // 5. 外置挂载装备
   if (cyberpunkData.externalGear) {
     cyberpunkData.externalGear.forEach((gear, idx) => {
+      const stats=effectiveGearStats(gear)
       cards.push({
         id: gear.id || `gear-ext-${idx}`,
         name: gear.name || '外置设备',
@@ -136,13 +138,13 @@ export function CyberpunkPrintGearCardsPage({
         zone: gear.zone || '挂载',
         slots: gear.slots ?? gear.slotCost,
         stats: {
-          trait: (gear as any).trait || gear.weaponStats?.trait,
-          range: (gear as any).range || gear.weaponStats?.range,
-          damage: (gear as any).damage || gear.weaponStats?.damage,
-          burden: (gear as any).burden || gear.weaponStats?.burden,
-          armorScore: (gear as any).armorScore || gear.armorStats?.armorScore,
-          majorThreshold: (gear as any).majorThreshold || gear.armorStats?.majorThreshold,
-          severeThreshold: (gear as any).severeThreshold || gear.armorStats?.severeThreshold,
+          trait: stats.trait ?? (gear as any).trait,
+          range: stats.range ?? (gear as any).range,
+          damage: stats.damage ?? (gear as any).damage,
+          burden: stats.burden ?? (gear as any).burden,
+          armorScore: stats.armorScore ?? (gear as any).armorScore,
+          majorThreshold: stats.majorThreshold ?? (gear as any).majorThreshold,
+          severeThreshold: stats.severeThreshold ?? (gear as any).severeThreshold,
         },
         effect: gear.effect,
         description: gear.description,

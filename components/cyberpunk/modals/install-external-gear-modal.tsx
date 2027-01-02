@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react'
 import type { CyberpunkExternalGear } from '../../../types/cyberpunk'
 import { vaultStorage } from '../../../lib/vault/vault-storage'
 import { VaultCard } from '../../../lib/vault/vault-types'
-import { compileVaultToExternalGear } from '../../../lib/vault/cross-flavor-equipper'
+import { compileVaultToExternalGear, installedGear, gearSlotCount } from '../../../lib/vault/cross-flavor-equipper'
 import { Database, Search, Sparkles, X, Plus, Check, FileJson, Shield, Sword, Package } from 'lucide-react'
 
 interface InstallExternalGearModalProps {
@@ -53,10 +53,10 @@ export function InstallExternalGearModal({
           setLoading(true)
           await vaultStorage.initialize()
           const categories = filterType === 'all' 
-            ? ['external_gear', 'weapon', 'armor', 'cyberware'] as any
-            : [filterType] as any
+            ? ['external_gear', 'weapon', 'armor', 'cyberware'] as const
+            : filterType==='cyberware'?['external_gear','cyberware'] as const:[filterType]
           const result = await vaultStorage.queryCards({
-            category: categories,
+            category: [...categories],
             keyword: searchKeyword
           })
           // 仅展示外置装备（主武器、副武器、护甲、外置设备），排除身体部位纯义体（植入体、仿生件、时尚件）
@@ -86,8 +86,7 @@ export function InstallExternalGearModal({
 
   // 从公共卡库安装
   const handleSelectFromVault = (card: VaultCard) => {
-    const compiled = compileVaultToExternalGear(card)
-    onInstall(compiled)
+    onInstall(installedGear(card))
     onClose()
   }
 
@@ -136,10 +135,7 @@ export function InstallExternalGearModal({
     e.preventDefault()
     if (!customName.trim()) return
 
-    const cleanSlots = (customSlots || '').trim()
-    const slotCount = (cleanSlots === '0' || cleanSlots === '-' || cleanSlots === '——' || cleanSlots === '无' || cleanSlots === '' || cleanSlots === '免槽')
-      ? 0
-      : (parseInt(cleanSlots, 10) || 0)
+    const slotCount = gearSlotCount(customSlots)
     const textToScan = `${customName} ${customEffect}`
     const isExplicitWeapon = customZone === '主武器' || customZone === '副武器' || Boolean(customDamage || customTrait)
     const isExplicitArmor = customZone === '护甲' || Boolean(customArmor || customMinor || customMajor)
@@ -278,7 +274,7 @@ export function InstallExternalGearModal({
               ) : (
                 vaultCards.map((card) => {
                   const anyData = (card.data || {}) as Record<string, any>
-                  const slotCount = Number(anyData.slots) || (anyData.slotCost ? Number(anyData.slotCost) : 1)
+                  const slotCount = gearSlotCount(anyData.activeSlots ?? anyData.slots ?? anyData.slotCost)
                   const isWeapon = card.category === 'weapon' || anyData.damage || anyData.zone === '主武器' || anyData.zone === '副武器'
                   const isArmor = card.category === 'armor' || anyData.armorScore || anyData.score || anyData.zone === '护甲'
 
@@ -294,7 +290,7 @@ export function InstallExternalGearModal({
                             {slotCount} 槽
                           </span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#00FFA3]/10 text-[#00FFA3]">
-                            {anyData.cyberType || anyData.zone || (isWeapon ? '主武器' : isArmor ? '护甲' : '外置设备')}
+                            {anyData.gearType || anyData.cyberType || anyData.zone || (isWeapon ? '主武器' : isArmor ? '护甲' : '外置设备')}
                           </span>
                           {isWeapon && anyData.damage && (
                             <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#FF003C]/20 text-[#FF003C] font-mono font-bold">

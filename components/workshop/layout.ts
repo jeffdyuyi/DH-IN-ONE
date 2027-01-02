@@ -12,6 +12,15 @@ export const layoutFields = {
 
 export type Field = keyof typeof layoutFields
 export const fields = Object.keys(layoutFields) as Field[]
+export function automaticLayout(layout:CardLayout){
+  const next={...layout}
+  for(const key of fields)delete next[key]
+  delete next.fixed
+  delete next.order
+  delete next.regions
+  return next
+}
+
 export function defaults(type: CardType) {
   const tech = type === CardType.CYBERWARE || type === CardType.EXTERNAL_GEAR
   return { artHeight: 140, width: tech ? 340 : 400, height: tech ? 440 : 560, title: tech ? 17 : 22,

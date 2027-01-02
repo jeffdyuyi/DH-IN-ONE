@@ -1,3 +1,4 @@
+import { gearChanges, gearSlotCount } from '@/lib/vault/cross-flavor-equipper'
 import React from 'react';
 import { CardData, CardType, WeaponData, ArmorData, NpcData, ClassData, DomainData, SubclassData, AncestryData, CommunityData, StoryData, LootData, ConsumableData, CalamityData, IngredientData, MealData, TransformationData, MaterialData, VehicleData, MadnessData, ClueData, ProphecyData, QuestionData, QuestData, SubWeaponData, WheelchairData, AnomalyData, StrongholdData, EnvironmentData, LandmarkData, RumorData, PriceListData, CyberwareData, ExternalGearData } from '../types';
 import { Markdown, parseInline } from './Markdown';
@@ -1211,8 +1212,9 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
 
   const renderExternalGearContent = () => {
     const d = data as ExternalGearData;
-    const slotsVal = String(d.activeSlots ?? '').trim();
-    const isFreeSlot = !slotsVal || slotsVal === '0' || slotsVal === '-' || slotsVal === '——' || slotsVal === '无' || slotsVal === '0槽';
+    const slots=gearSlotCount(d.activeSlots)
+    const changes=gearChanges(d)
+    const showChanges=changes.enabled && (changes.weapon||changes.armor)
     const tierVal = String(d.tier ?? '').trim();
     const restrictionVal = String(d.restriction ?? '').trim().replace(/^[-—–]+$/, '');
     const tagVal = String(d.tag ?? '').trim();
@@ -1232,13 +1234,13 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
           <div className="text-[11px] font-bold flex items-center gap-1 text-[#00F0FF]">
             部位 <span className="font-normal text-white">{d.gearType || '外置装备'}</span>
           </div>
-          {isFreeSlot ? (
+          {!slots ? (
             <div className="text-[10px] font-black px-2 py-0.5 tracking-wide bg-[#10B981] text-black">
               不占槽
             </div>
           ) : (
             <div className="text-white text-[10px] font-black px-1.5 py-0.5 tracking-wide rounded-sm bg-[#FF003C]">
-              {slotsVal.includes('槽') ? slotsVal : `占用 ${slotsVal} 槽`}
+              占用 {slots} 槽
             </div>
           )}
         </div>
@@ -1300,18 +1302,19 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
           )}
 
           {/* 激活模态 (激活特性与转置数值) */}
-          {(d.activeFeature || d.hasTransposition) && (
+          {(d.activeFeature || showChanges) && (
             <div className="border p-2.5 rounded space-y-1.5 shadow-sm bg-[#00F0FF]/10 border-[#00F0FF]/40">
-              <div className="text-[11px] font-black text-[#00F0FF]">{isFreeSlot ? '常驻特性' : '激活特性'}</div>
+              <div className="text-[11px] font-black text-[#00F0FF]">激活特性</div>
 
               {/* 激活转置数值条 */}
-              {d.hasTransposition && (d.transDamage || d.transRange || d.transArmorScore || d.transThresholdBonus) && (
+              {showChanges && (
                 <div className="border p-1.5 rounded flex flex-wrap items-center gap-2 text-[11px] font-mono bg-[#10141A] border-[#00F0FF]/30 text-[#00F0FF]">
                   <span className="font-bold text-[#00F0FF]">激活后</span>
-                  {d.transDamage && <span>伤害 {d.damage || '基础'} → <strong className="text-white">{d.transDamage}</strong></span>}
-                  {d.transRange && <span>距离 {d.range || '基础'} → <strong className="text-white">{d.transRange}</strong></span>}
-                  {d.transArmorScore && <span>护甲 +{d.armorScore || 0} → <strong className="text-white">+{d.transArmorScore}</strong></span>}
-                  {d.transThresholdBonus && <span>阈值 {d.thresholdBonus || '-'} → <strong className="text-white">{d.transThresholdBonus}</strong></span>}
+                  {changes.weapon && d.transTrait && <span>属性 {d.trait || '基础'} → <strong className="text-white">{d.transTrait}</strong></span>}
+                  {changes.weapon && d.transDamage && <span>伤害 {d.damage || '基础'} → <strong className="text-white">{d.transDamage}</strong></span>}
+                  {changes.weapon && d.transRange && <span>距离 {d.range || '基础'} → <strong className="text-white">{d.transRange}</strong></span>}
+                  {changes.armor && changes.armorScore && <span>护甲 {d.armorScore || 0} → <strong className="text-white">{changes.armorScore}</strong></span>}
+                  {changes.armor && d.transThresholdBonus && <span>阈值 {d.thresholdBonus || '-'} → <strong className="text-white">{d.transThresholdBonus}</strong></span>}
                 </div>
               )}
 

@@ -3,6 +3,7 @@
  * 用于解析、转换并打通卡牌工坊中制作的 CyberwareData 及卡包数据
  */
 
+import { gearSlotCount } from '../vault/cross-flavor-equipper'
 import type { CyberpunkAugmentation, CyberpunkBodyZoneKey, CyberpunkConsumable } from '@/types/cyberpunk'
 
 // 匹配卡牌工坊 V3 中的 CyberwareData 数据结构
@@ -16,7 +17,7 @@ export interface WorkshopV3CyberwareRaw {
   tier?: string // "T1", "T2", "T3", "T4"
   cyberType?: string // "植入体", "仿生件", "时尚件", "外置设备", "消耗品", "自定义"
   zone?: string // "头部", "躯干", "上肢", "下肢", "自定义"
-  slots?: string // "0", "1", "2", "跨区"
+  slots?: string | number // "0", "1", "2", "跨区"
   restriction?: string
   effect?: string
   tag?: string
@@ -68,7 +69,6 @@ export function extractThresholdBonusFromEffect(effectText?: string): { major: n
  * 将卡牌工坊导出的单张卡牌转换为车卡器义体元件
  */
 export function convertWorkshopV3ToAugmentation(raw: WorkshopV3CyberwareRaw): CyberpunkAugmentation {
-  const slotCount = parseInt(raw.slots || '1', 10)
   const cost = parseInt(raw.compCost?.replace(/[^0-9]/g, '') || '0', 10)
   const thresholdBonus = extractThresholdBonusFromEffect(raw.effect)
 
@@ -82,7 +82,7 @@ export function convertWorkshopV3ToAugmentation(raw: WorkshopV3CyberwareRaw): Cy
     name: raw.name || '未命名元件',
     type: mapCyberType(raw.cyberType),
     zone: mapZoneTextToKey(raw.zone),
-    slotCost: isNaN(slotCount) ? 1 : Math.max(0, slotCount),
+    slotCost: gearSlotCount(raw.slots, 1),
     costCredits: isNaN(cost) ? 0 : cost,
     thresholdBonus,
     description: raw.description || '',

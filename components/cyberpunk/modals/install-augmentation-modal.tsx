@@ -5,7 +5,7 @@ import type { CyberpunkAugmentation, CyberpunkBodyZoneKey } from '../../../types
 import { convertWorkshopV3ToAugmentation, type WorkshopV3CyberwareRaw } from '../../../lib/cyberpunk/workshop-v3-adapter'
 import { vaultStorage } from '../../../lib/vault/vault-storage'
 import { VaultCard } from '../../../lib/vault/vault-types'
-import { compileLootToCyberware } from '../../../lib/vault/cross-flavor-equipper'
+import { installedAugmentation } from '../../../lib/vault/cross-flavor-equipper'
 import { Database, Search, Sparkles, X, Plus, Check, FileJson } from 'lucide-react'
 
 interface InstallAugmentationModalProps {
@@ -76,23 +76,9 @@ export function InstallAugmentationModal({
 
   // 从公共库挑选并安装 (跨画风编译器)
   const handleSelectFromVault = (card: VaultCard) => {
-    const compiled = compileLootToCyberware(card, zone, 1)
-    
-    const newAug: CyberpunkAugmentation = {
-      id: compiled.id,
-      name: compiled.name,
-      tier: (compiled.tier as any) || 'T1',
-      cyberType: (card.category === 'cyberware' ? (card.data as any)?.cyberType : '战利品') || '植入体',
-      zone: zone,
-      slots: compiled.slots || 1,
-      restriction: (card.data as any)?.restriction || '',
-      effect: compiled.effect,
-      tag: compiled.tag,
-      compCost: compiled.compCost || '',
-      surgCost: compiled.surgCost || '',
-    }
-
-    onInstall(newAug)
+    const item=installedAugmentation(card,zone)
+    if((item.slots??1)>availableSlots)return alert('当前部位剩余槽位不足')
+    onInstall(item)
     onClose()
   }
 
@@ -117,6 +103,7 @@ export function InstallAugmentationModal({
 
       const converted = convertWorkshopV3ToAugmentation(cardData as WorkshopV3CyberwareRaw)
       converted.zone = zone
+      if((converted.slotCost??converted.slots??1)>availableSlots)return alert('当前部位剩余槽位不足')
       onInstall(converted)
       setJsonInput('')
       onClose()

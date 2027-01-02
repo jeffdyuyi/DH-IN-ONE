@@ -142,7 +142,7 @@ export function OrnamentControls({layout:l,type,icon,edit,upload}:Props & {edit:
   })
   const mask=l.corners??(frameOf(l)==='line'&&!l.cornerStyle?0:15)
   return <details className="mb-3 rounded border border-slate-400/40 p-2">
-    <summary className="cursor-pointer">边框、角饰、徽章与水印</summary>
+    <summary className="cursor-pointer">边框与装饰</summary>
     <div className="flex items-center flex-wrap gap-3 py-3">
       <label>边框 <select value={l.frameStyle??''} onChange={e=>set({frameStyle:e.target.value as Frame||undefined})}>
         <option value="">跟随主题</option>{Object.entries(frames).map(([k,v])=><option value={k} key={k}>{v}</option>)}

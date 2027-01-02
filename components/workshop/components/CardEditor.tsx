@@ -1,3 +1,4 @@
+import { gearChanges } from '@/lib/vault/cross-flavor-equipper'
 
 import React from 'react';
 import { CardData, CardType, LibraryItem, NpcData, NpcFeature, IngredientData, IngredientFlavor, MealComponent, MealData, SubclassData, TransformationData, TransformationFeature, MaterialData, MaterialFeature, VehicleData, VehicleArmament, VehicleFeature, MadnessData, ClassData, DomainData, CommunityData, ClueData, ProphecyData, QuestionData, QuestData, SubWeaponData, WheelchairData, AnomalyData, StrongholdData, EnvironmentData, EnvironmentFeature, LandmarkData, RumorData, PriceListItem, PriceListData, CyberwareData, ExternalGearData } from '../types';
@@ -67,6 +68,15 @@ function ListEditor<T>({
 }
 
 // --- Main Component ---
+
+function SuggestedInput({label,value,choices,change}:{label:string;value?:string;choices:string[];change:(v:string)=>void}){
+  const id=React.useId()
+  return <>
+    <input list={id} aria-label={label} value={value??''} placeholder="选择或填写" onChange={e=>change(e.target.value)}
+      className="w-full rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-2 text-xs"/>
+    <datalist id={id}>{choices.filter(Boolean).map(v=><option key={v} value={v}/>)}</datalist>
+  </>
+}
 
 const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
   
@@ -703,7 +713,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
                     义体图标
                   </label>
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                    {cw.icon ? '已上传自定义图标' : '留空将自动提取名称前 4 字生成赛博汉字印章'}
+                    {cw.icon ? '已上传自定义图标' : '默认使用名称前四字'}
                   </span>
                 </div>
               </div>
@@ -725,91 +735,19 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
             <div className="grid grid-cols-3 gap-3 col-span-2">
               <div className="flex flex-col gap-1 col-span-1">
                 <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">位阶</label>
-                <div className="flex gap-2">
-                  <select
-                    value={["T1", "T2", "T3", "T4", ""].includes(cw.tier || '') ? (cw.tier || '') : '__custom__'}
-                    onChange={e => {
-                      if (e.target.value !== '__custom__') {
-                        handleChange('tier', e.target.value);
-                      }
-                    }}
-                    className="bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-2 py-2 text-xs text-slate-900 dark:text-zinc-200"
-                  >
-                    <option value="T1">T1</option>
-                    <option value="T2">T2</option>
-                    <option value="T3">T3</option>
-                    <option value="T4">T4</option>
-                    <option value="">无 (留空)</option>
-                    <option value="__custom__">自定义...</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={cw.tier || ''}
-                    onChange={e => handleChange('tier', e.target.value)}
-                    className="flex-1 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-2.5 py-2 text-slate-900 dark:text-zinc-200 text-xs focus:outline-none focus:border-blue-500 dark:focus:border-amber-500"
-                    placeholder="如 T1 或留空"
-                  />
-                </div>
+                <SuggestedInput label="位阶" value={cw.tier} choices={['T1','T2','T3','T4']} change={v=>handleChange('tier',v)}/>
               </div>
 
               <div className="flex flex-col gap-1 col-span-2">
                 <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">义体类型</label>
-                <div className="flex gap-2">
-                  <select
-                    value={presetTypes.includes(cw.cyberType || '') ? cw.cyberType : '__custom__'}
-                    onChange={e => {
-                      if (e.target.value !== '__custom__') {
-                        handleChange('cyberType', e.target.value);
-                      }
-                    }}
-                    className="bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-2 py-2 text-xs text-slate-900 dark:text-zinc-200 font-semibold"
-                  >
-                    <option value="植入体">植入体 (Implant)</option>
-                    <option value="仿生件">仿生件 (Bionic)</option>
-                    <option value="时尚件">时尚件 (Fashion)</option>
-                    <option value="消耗品">消耗品 (Consumable)</option>
-                    <option value="__custom__">自定义...</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={cw.cyberType || ''}
-                    onChange={e => handleChange('cyberType', e.target.value)}
-                    className="flex-1 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-slate-900 dark:text-zinc-200 text-xs focus:outline-none focus:border-blue-500 dark:focus:border-amber-500"
-                    placeholder="如: 植入体"
-                  />
-                </div>
+                <SuggestedInput label="义体类型" value={cw.cyberType} choices={presetTypes} change={v=>handleChange('cyberType',v)}/>
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-3 col-span-2">
               <div className="flex flex-col gap-1 col-span-2">
                 <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">植入身体部位</label>
-                <div className="flex gap-2">
-                  <select
-                    value={presetZones.includes(cw.zone || '') ? (cw.zone || '') : '__custom__'}
-                    onChange={e => {
-                      if (e.target.value !== '__custom__') {
-                        handleChange('zone', e.target.value);
-                      }
-                    }}
-                    className="bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-2 py-2 text-xs text-slate-900 dark:text-zinc-200 font-semibold"
-                  >
-                    <option value="头部">头部 (Head)</option>
-                    <option value="躯干">躯干 (Torso)</option>
-                    <option value="上肢">上肢 (Arms)</option>
-                    <option value="下肢">下肢 (Legs)</option>
-                    <option value="全机体">全机体 / 跨部位</option>
-                    <option value="">无 (留空)</option>
-                    <option value="__custom__">自定义...</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={cw.zone || ''}
-                    onChange={e => handleChange('zone', e.target.value)}
-                    className="flex-1 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-slate-900 dark:text-zinc-200 text-xs focus:outline-none focus:border-blue-500 dark:focus:border-amber-500"
-                    placeholder="头部 / 躯干 / 上肢 / 下肢"
-                  />
-                </div>
+                <SuggestedInput label="植入部位" value={cw.zone} choices={presetZones} change={v=>handleChange('zone',v)}/>
               </div>
 
               <div className="flex flex-col gap-1 col-span-1">
@@ -864,7 +802,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
                     装备图标
                   </label>
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                    {eg.icon ? '已上传自定义图标' : '留空将自动提取名称前 4 字生成战术汉字印章'}
+                    {eg.icon ? '已上传自定义图标' : '默认使用名称前四字'}
                   </span>
                 </div>
               </div>
@@ -886,32 +824,8 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
             {/* 顶部：位阶与装备分类与激活槽位 */}
             <div className="grid grid-cols-3 gap-3 col-span-2">
               <div className="flex flex-col gap-1 col-span-1">
-                <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">位阶 (可留空)</label>
-                <div className="flex gap-2">
-                  <select
-                    value={["T1", "T2", "T3", "T4", ""].includes(eg.tier || '') ? (eg.tier || '') : '__custom__'}
-                    onChange={e => {
-                      if (e.target.value !== '__custom__') {
-                        handleChange('tier', e.target.value);
-                      }
-                    }}
-                    className="bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-2 py-2 text-xs text-slate-900 dark:text-zinc-200"
-                  >
-                    <option value="T1">T1</option>
-                    <option value="T2">T2</option>
-                    <option value="T3">T3</option>
-                    <option value="T4">T4</option>
-                    <option value="">无 (留空)</option>
-                    <option value="__custom__">自定义...</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={eg.tier || ''}
-                    onChange={e => handleChange('tier', e.target.value)}
-                    className="flex-1 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded px-2.5 py-2 text-slate-900 dark:text-zinc-200 text-xs focus:outline-none focus:border-cyan-500"
-                    placeholder="如 T1"
-                  />
-                </div>
+                <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">位阶</label>
+                <SuggestedInput label="位阶" value={eg.tier} choices={['T1','T2','T3','T4']} change={v=>handleChange('tier',v)}/>
               </div>
 
               <div className="flex flex-col gap-1 col-span-1">
@@ -930,16 +844,16 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
 
               <div className="flex flex-col gap-1 col-span-1">
                 <label className="text-xs font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider">
-                  ⚡ 激活占用槽位
+                  激活槽位
                 </label>
                 <input
                   type="text"
-                  value={eg.activeSlots ?? '1'}
+                  value={eg.activeSlots ?? ''}
                   onChange={e => handleChange('activeSlots', e.target.value)}
                   className="bg-white dark:bg-zinc-900 border border-cyan-300 dark:border-cyan-600/50 rounded px-3 py-2 text-slate-900 dark:text-zinc-100 text-xs font-bold font-mono focus:outline-none focus:border-cyan-500"
                   placeholder="如 1, 2 (填 0 或留空免槽)"
                 />
-                <span className="text-[10px] text-zinc-400">填 0、空白或 - 代表免占用激活槽</span>
+                <span className="text-[10px] text-zinc-400">填 0 或留空不占槽</span>
               </div>
             </div>
 
@@ -988,20 +902,20 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
 
             {/* 普通特性 (常驻生效) */}
             <TextArea
-              label="普通特性 (无需激活，常驻生效 - 可选)"
+              label="常驻特性"
               value={eg.feature || ''}
               onChange={v => handleChange('feature', v)}
-              placeholder="无需占用激活槽位即可生效的基础特性，若无则留空..."
+              placeholder="可选，未激活时也生效"
             />
 
             {/* 激活特性 (必须激活才生效) */}
             <div className="col-span-2 p-3 bg-cyan-500/5 dark:bg-cyan-500/10 rounded-lg border border-cyan-500/30 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 flex items-center gap-1">
-                  <span>⚡ 激活特性 (需占用激活槽生效)</span>
+                  <span>激活特性</span>
                 </span>
                 <span className="text-[11px] text-cyan-600/70 dark:text-cyan-400/70">
-                  仅当在角色卡上开启激活且未超槽位上限时生效
+                  在角色卡上激活后生效
                 </span>
               </div>
 
@@ -1018,7 +932,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-cyan-700 dark:text-cyan-300">
                     <input
                       type="checkbox"
-                      checked={Boolean(eg.hasTransposition)}
+                      checked={gearChanges(eg).enabled}
                       onChange={e => handleChange('hasTransposition', e.target.checked)}
                       className="rounded text-cyan-500 focus:ring-cyan-500"
                     />
@@ -1027,7 +941,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
                   <span className="text-[11px] text-zinc-500">如 d8 激活变 d10，或阈值 +1/+1 激活变 +2/+2</span>
                 </div>
 
-                {eg.hasTransposition && (
+                {gearChanges(eg).enabled && (
                   <div className="grid grid-cols-3 gap-2 p-2 bg-black/20 rounded border border-cyan-500/20 animate-in fade-in">
                     {isArmor ? (
                       <>
@@ -1205,10 +1119,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-slate-200 dark:border-zinc-800 pb-4">
-        <h3 className="text-lg font-serif text-blue-800 dark:text-amber-500 mb-1">{TOOL_CONFIG[data.type].label} 编辑器</h3>
-        <p className="text-slate-500 dark:text-zinc-500 text-sm">填写下方信息以生成卡牌。</p>
-      </div>
+      <h3 className="font-semibold text-sm">卡牌内容</h3>
 
       <div className="grid grid-cols-2 gap-4">
         {data.type === CardType.MATERIAL ? (

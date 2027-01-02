@@ -1,3 +1,4 @@
+import type { CyberpunkAugmentation, CyberpunkExternalGear } from '../../types/cyberpunk'
 /**
  * DH-IN-ONE CrossFlavorEquipper (跨画风装备与义体编译器)
  */
@@ -119,14 +120,14 @@ export function compileLootToCyberware(
   const anyData = (card.data || {}) as Record<string, any>;
   const effectText = isCyber
     ? cyberData?.effect || card.description || ''
-    : anyData.effect || card.description || '';
+    : anyData.effect || anyData.feature || card.description || '';
 
   return {
     id: `cyber_inst_${card.id}_${Date.now()}`,
     name: customAlias && customAlias.trim() !== '' ? customAlias.trim() : card.name,
     tier: cyberData?.tier || 'T1',
     zone: isCyber && cyberData?.zone ? cyberData.zone : targetZone,
-    slots: isCyber && cyberData?.slots ? Number(cyberData.slots) : customSlots,
+    slots: gearSlotCount(cyberData?.slots, customSlots),
     effect: effectText,
     tag: cyberData?.tag || undefined,
     compCost: cyberData?.compCost,
@@ -137,7 +138,6 @@ export function compileLootToCyberware(
 }
 
 export function compileVaultToWeapon(card: VaultCard): CompiledWeaponItem {
-  const isCyber = card.category === 'cyberware' || card.category === 'external_gear';
   const anyData = (card.data || {}) as Record<string, any>;
   const textToScan = `${card.description || ''} ${anyData.effect || ''} ${anyData.feature || ''}`;
 
@@ -150,42 +150,13 @@ export function compileVaultToWeapon(card: VaultCard): CompiledWeaponItem {
     '知识': 'knowledge'
   };
 
-  // 1. 优先从正文或结构化字段提取属性要求
-  let trait = anyData.trait;
-  if (!trait || isCyber) {
-    const traitMatch = textToScan.match(/(敏捷|力量|灵巧|本能|风度|知识)/);
-    if (traitMatch) trait = traitMatch[1];
-  }
-
-  // 2. 提取伤害骰 (如 d10+6)
-  let damage = anyData.damage;
-  if (!damage || isCyber) {
-    const damageMatch = textToScan.match(/(d\d+(?:\s*[+-]\s*\d+)?)/i);
-    if (damageMatch) damage = damageMatch[1].replace(/\s+/g, '');
-  }
-
-  // 3. 提取射程
-  let range = anyData.range;
-  if (!range || isCyber) {
-    const rangeMatch = textToScan.match(/(近战|邻近|近距离|远距离|极远)/);
-    if (rangeMatch) range = rangeMatch[1];
-  }
-
-  // 4. 提取单双手/副手占用 (正文明确包含双手时严格优先双手)
-  let burden = anyData.burden;
-  if (textToScan.includes('双手') || textToScan.includes('twoHanded') || textToScan.includes('双持')) {
-    burden = 'twoHanded';
-  } else if (textToScan.includes('副手') || textToScan.includes('offHand')) {
-    burden = 'offHand';
-  } else if (textToScan.includes('单手') || textToScan.includes('oneHanded')) {
-    burden = 'oneHanded';
-  } else if (anyData.burden === '双手' || anyData.burden === 'twoHanded') {
-    burden = 'twoHanded';
-  } else if (anyData.burden === '副手' || anyData.burden === 'offHand') {
-    burden = 'offHand';
-  } else {
-    burden = 'oneHanded';
-  }
+  // Explicit stats take precedence over dice or conditions mentioned in rule text.
+  const trait = anyData.trait || textToScan.match(/敏捷|力量|灵巧|本能|风度|知识/)?.[0]
+  const damage = anyData.damage || textToScan.match(/d\d+(?:\s*[+-]\s*\d+)?/i)?.[0].replace(/\s+/g,'')
+  const range = anyData.range || textToScan.match(/近战|邻近|近距离|远距离|极远/)?.[0]
+  const burden = anyData.burden || textToScan
+  const resolvedBurden = /双手|twoHanded|双持/.test(burden) ? 'twoHanded'
+    : /副手|offHand/.test(burden) ? 'offHand' : 'oneHanded'
 
   let damageType = anyData.damageType;
   if (!damageType && (textToScan.includes('魔法') || textToScan.includes('法术') || textToScan.includes('能量'))) {
@@ -193,7 +164,7 @@ export function compileVaultToWeapon(card: VaultCard): CompiledWeaponItem {
   }
 
   const resolvedTrait = traitMap[trait] || trait || 'agility';
-  const resolvedBurden = burden === 'twoHanded' ? 'twoHanded' : 'oneHanded';
+
 
   return {
     id: card.id,
@@ -211,40 +182,91 @@ export function compileVaultToWeapon(card: VaultCard): CompiledWeaponItem {
   };
 }
 
+function numericStat(value:unknown){
+  if(value==null || !String(value).trim())return undefined
+  const number=Number(value)
+  return Number.isFinite(number)?number:undefined
+}
+
+function thresholdPair(value:unknown){
+  const match=String(value??'').match(/[+＋]?\s*(\d+)\s*[/／]\s*[+＋]?\s*(\d+)/)
+  return match ? [Number(match[1]),Number(match[2])] : undefined
+}
+
 export function compileVaultToArmor(card: VaultCard): CompiledArmorItem {
   const isCyber = card.category === 'cyberware' || card.category === 'external_gear';
   const anyData = (card.data || {}) as Record<string, any>;
   const textToScan = `${card.description || ''} ${anyData.effect || ''} ${anyData.feature || ''}`;
 
-  let score = Number(anyData.score || anyData.armorScore) || 0;
-  let minor = Number(anyData.majorThreshold || anyData.minorThreshold) || 0;
-  let major = Number(anyData.severeThreshold || anyData.majorThreshold) || 0;
-
-  if (isCyber && (score === 0 || (minor === 0 && major === 0))) {
-    const scoreMatch = textToScan.match(/护甲[值]?\s*[+＋:：]?\s*(\d+)/);
-    if (scoreMatch) score = parseInt(scoreMatch[1], 10);
-
-    const threshMatch = textToScan.match(/[+＋]?\s*(\d+)\s*[/／]\s*[+＋]?\s*(\d+)\s*(?:全)?(?:伤害)?阈值/);
-    if (threshMatch) {
-      minor = parseInt(threshMatch[1], 10);
-      major = parseInt(threshMatch[2], 10);
-    }
-  }
+  const fromText=isCyber ? thresholdPair(textToScan.match(/[+＋]?\s*\d+\s*[/／]\s*[+＋]?\s*\d+\s*(?:全)?(?:伤害)?阈值/)?.[0]) : undefined
+  const pair=thresholdPair(anyData.thresholdBonus)
+  const score=numericStat(anyData.score)??numericStat(anyData.armorScore)??
+    (isCyber?numericStat(textToScan.match(/护甲[值]?\s*[+＋:：]?\s*(\d+)/)?.[1]):undefined)
+  const legacy=numericStat(anyData.minorThreshold)
+  const major=numericStat(anyData.majorThreshold)
+  const severe=numericStat(anyData.severeThreshold)
+  const minor=pair?.[0]??(severe==null?legacy??major:major??legacy)??fromText?.[0]
+  const upper=pair?.[1]??severe??(legacy!=null?major:undefined)??fromText?.[1]
 
   return {
     id: card.id,
     name: card.name,
     tier: (anyData.tier as any) || 'T1',
     baseThresholds: {
-      minor: minor || 6,
-      major: major || 13
+      minor: minor ?? 6,
+      major: upper ?? 13
     },
-    baseArmorMax: score || 3,
+    baseArmorMax: score ?? 3,
     featureName: card.name,
     description: anyData.feature || anyData.effect || card.description || '',
     sourceCardId: card.id,
     modifierContributions: extractModifierContributions(card)
   };
+}
+
+function workshopIcon(card:VaultCard){
+  const data=card.data as {icon?:string;workshopLayout?:{showIcon?:boolean}}
+  return data?.workshopLayout?.showIcon===false?undefined:data?.icon
+}
+
+export function installedAugmentation(card:VaultCard,zone:string):CyberpunkAugmentation{
+  const item=compileLootToCyberware(card,zone,1)
+  const data=card.data as {cyberType?:string;restriction?:string}
+  return {...item,zone,sourceUpdatedAt:card.updatedAt,icon:workshopIcon(card),
+    cyberType:card.category==='cyberware'?data.cyberType||'植入体':'战利品',
+    restriction:data.restriction||''}
+}
+
+export function installedGear(card:VaultCard):CyberpunkExternalGear{
+  return {...compileVaultToExternalGear(card),sourceUpdatedAt:card.updatedAt,icon:workshopIcon(card)}
+}
+
+export function effectiveGearStats(gear:CyberpunkExternalGear){
+  const active=gear.active?gear.activeTransposition:undefined
+  const w=active?.weaponStats, a=active?.armorStats
+  const weapon=gear.weaponStats, armor=gear.armorStats
+  return {
+    trait:w?.trait||weapon?.trait, range:w?.range||weapon?.range, damage:w?.damage||weapon?.damage,
+    burden:w?.burden||weapon?.burden, damageType:w?.damageType||weapon?.damageType,
+    armorScore:a?.armorScore??armor?.armorScore,
+    majorThreshold:a?.majorThreshold??armor?.majorThreshold,
+    severeThreshold:a?.severeThreshold??armor?.severeThreshold,
+    thresholdBonusText:a?.thresholdBonusText || (a?.majorThreshold==null && a?.severeThreshold==null?armor?.thresholdBonusText:undefined)
+  }
+}
+
+export function gearSlotCount(value:unknown, fallback=0){
+  const text = String(value ?? '').trim()
+  if (text === '免槽') return 0
+  const count = Number(text.match(/-?\d+/)?.[0])
+  return Number.isSafeInteger(count) ? Math.max(0, count) : fallback
+}
+
+export function gearChanges(data:{hasTransposition?:boolean;gearType?:string;transTrait?:string;transDamage?:string;transRange?:string;transArmorScore?:number|string;transThresholdBonus?:string}){
+  const armorScore=String(data.transArmorScore??'').trim()
+  const weapon=data.gearType!=='护甲' && !!(data.transTrait||data.transDamage||data.transRange)
+  const armor=!['主武器','副武器'].includes(data.gearType??'') && !!(armorScore||data.transThresholdBonus)
+  return {weapon,armor,armorScore,enabled:data.hasTransposition??(weapon||armor)}
 }
 
 export function compileVaultToExternalGear(
@@ -326,7 +348,7 @@ export function compileVaultToExternalGear(
       trait: anyData.trait || (textToScan.match(/(敏捷|力量|灵巧|本能|风度|知识)/)?.[1]) || '敏捷',
       damage: compiledW.damage,
       range: anyData.range || (textToScan.match(/(近战|邻近|近距离|远距离|极远)/)?.[1]) || '近战',
-      burden: compiledW.burden === 'twoHanded' ? '双手' : '单手',
+      burden: compiledW.burden === 'twoHanded' ? '双手' : compiledW.burden === 'offHand' ? '副手' : '单手',
       damageType: compiledW.damageType === 'magical' ? '魔法' : '物理'
     };
   }
@@ -335,7 +357,7 @@ export function compileVaultToExternalGear(
   if (isArmor) {
     const compiledA = compileVaultToArmor(card);
     armorStats = {
-      armorScore: anyData.armorScore ? Number(anyData.armorScore) : compiledA.baseArmorMax,
+      armorScore: compiledA.baseArmorMax,
       majorThreshold: compiledA.baseThresholds.minor,
       severeThreshold: compiledA.baseThresholds.major,
       thresholdBonusText: anyData.thresholdBonus || `+${compiledA.baseThresholds.minor}/+${compiledA.baseThresholds.major}`
@@ -343,15 +365,7 @@ export function compileVaultToExternalGear(
   }
 
   // 解析槽位：不填、-、——、0 均解析为 0 (免激活槽位)
-  let rawSlots = anyData.activeSlots ?? anyData.slots ?? anyData.slotCost;
-  let slotCount = 0;
-  if (rawSlots !== undefined && rawSlots !== null && String(rawSlots).trim() !== '') {
-    const clean = String(rawSlots).trim();
-    if (clean !== '-' && clean !== '——' && clean !== '0' && clean !== '0槽' && clean !== '无' && clean !== '免槽') {
-      const match = clean.match(/\d+/);
-      if (match) slotCount = parseInt(match[0], 10) || 0;
-    }
-  }
+  const slotCount=gearSlotCount(anyData.activeSlots ?? anyData.slots ?? anyData.slotCost)
 
   // 判定规范分类
   let resolvedZone = anyData.gearType || anyData.zone;
@@ -367,8 +381,9 @@ export function compileVaultToExternalGear(
 
   // 解析激活转置模板
   let activeTransposition: any = undefined;
-  if (anyData.hasTransposition || anyData.transDamage || anyData.transArmorScore || anyData.transThresholdBonus) {
-    if (isWeapon && (anyData.transDamage || anyData.transRange || anyData.transTrait)) {
+  const changes=gearChanges(anyData)
+  if (changes.enabled) {
+    if (isWeapon && changes.weapon) {
       activeTransposition = {
         weaponStats: {
           trait: anyData.transTrait || weaponStats?.trait || '敏捷',
@@ -378,21 +393,13 @@ export function compileVaultToExternalGear(
           damageType: weaponStats?.damageType || '物理'
         }
       };
-    } else if (isArmor && (anyData.transArmorScore || anyData.transThresholdBonus)) {
-      let tMajor = armorStats?.majorThreshold;
-      let tSevere = armorStats?.severeThreshold;
-      if (anyData.transThresholdBonus) {
-        const matches = String(anyData.transThresholdBonus).match(/\+?(\d+)\/\+?(\d+)/);
-        if (matches) {
-          tMajor = parseInt(matches[1], 10);
-          tSevere = parseInt(matches[2], 10);
-        }
-      }
+    } else if (isArmor && changes.armor) {
+      const pair=thresholdPair(anyData.transThresholdBonus)
       activeTransposition = {
         armorStats: {
-          armorScore: anyData.transArmorScore !== undefined ? Number(anyData.transArmorScore) : armorStats?.armorScore,
-          majorThreshold: tMajor,
-          severeThreshold: tSevere,
+          armorScore: numericStat(changes.armorScore) ?? armorStats?.armorScore,
+          majorThreshold: pair?.[0] ?? armorStats?.majorThreshold,
+          severeThreshold: pair?.[1] ?? armorStats?.severeThreshold,
           thresholdBonusText: anyData.transThresholdBonus || armorStats?.thresholdBonusText
         }
       };
