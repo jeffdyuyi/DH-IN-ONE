@@ -69,7 +69,7 @@ export function LayoutControls({ data, edit, blank, artwork, mode }: {
     </div>
     <div>
       <details className="mb-3">
-        <summary className="cursor-pointer font-bold">材质工艺与卡背</summary>
+        <summary className="cursor-pointer font-bold">材质与卡背</summary>
         <div className="flex flex-wrap items-center gap-3 py-2">
           {([['finish','工艺',finishes,'plain'],['surface','区域',surfaces,'paper'],['backMode','卡背',backs,data.workshopBack?'image':'label']] as const).map(([key,title,items,fallback])=>
             <label key={key}>{title} <select className={button} value={layout[key]??fallback} onChange={e=>edit({...layout,[key]:e.target.value,...(key==='backMode'?{showBack:true}:{})})}>
@@ -92,7 +92,7 @@ export function LayoutControls({ data, edit, blank, artwork, mode }: {
       <div className="flex flex-wrap gap-2 py-3">
         {Object.entries(themes).map(([key,[label,paper,accent]])=>
           <button key={key} aria-pressed={(layout.theme??'classic')===key} className={button+' aria-pressed:bg-sky-700 aria-pressed:text-white'}
-            onClick={()=>edit({...layout,theme:key as CardLayout['theme']})}><span className="inline-block w-3 h-3 rounded-full border-2 mr-1" style={{background:paper,borderColor:accent}}/>{label}</button>)}
+            onClick={()=>edit({...layout,theme:key as CardLayout['theme']})}><span className="inline-block w-3 h-3 rounded-full border-2 mr-1" style={{background:nativeIcon(data.type)&&key==='classic'?themes.industrial[1]:paper,borderColor:nativeIcon(data.type)&&key==='classic'?themes.industrial[2]:accent}}/>{label}</button>)}
       </div>
       {layout.theme==='custom' && <div className="flex flex-wrap gap-2">
         <label>纸色 <input type="color" value={layout.paper??'#fffaf0'} onChange={e=>edit({...layout,paper:e.target.value})}/></label>
@@ -275,13 +275,15 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
     bottom--
   }
   const theme = themeKey(layout)
-  const [,sheet,tint]=themes[theme]
+  const cyber=nativeIcon(type) && (theme==='classic'||theme==='industrial')
+  const [,sheet,tint]=themes[cyber?'industrial':theme]
   const paper = theme==='custom'?layout.paper??sheet:sheet
-  const frameStyle=frameOf(layout)
-  const framed=decorated(layout) || frameStyle==='none'
+  const frameLayout=cyber && theme==='industrial'?{...layout,theme:'classic' as const}:layout
+  const frameStyle=frameOf(frameLayout)
+  const framed=decorated(frameLayout) || frameStyle==='none'
   const clearance=framed && frameStyle!=='none' ? (layout.frameInset??5)+(layout.frameWidth??1)+
     (layout.corners===0 || (frameStyle==='line' && !layout.corners && !layout.cornerStyle) ? 3 : (layout.cornerSize??16)+2) : 0
-  const ornament=<Ornament layout={layout} icon={icon} type={type} back={!!back}/>
+  const ornament=<Ornament layout={frameLayout} icon={icon} type={type} back={!!back}/>
   const place=layout.badgePlace??(nativeIcon(type)?'title':'top')
   const showBadge=(layout.showIcon??nativeIcon(type)) && (!nativeIcon(type)||layout.badge||layout.badgePlace)
   const badge=showBadge && <span data-badge="" aria-hidden="true" style={{display:'inline-flex',flexShrink:0,alignSelf:'center',
@@ -406,7 +408,7 @@ export function AdaptiveFace({ layout, type, frame, children, edit, exportBack, 
     {duplex && <button className={button + ' mb-2'} onClick={() => setReverse(!reverse)}>
       当前{back ? '背面' : '正面'} · 翻面（{split?'下载正反两面':'仅导出当前面'}）</button>}
     <div className="overflow-auto max-w-full">
-      <div className={'dh-face w-fit mx-auto '+(theme==='classic'?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles}
+      <div className={'dh-face w-fit mx-auto '+(theme==='classic'||cyber?'':'themed ')+(theme==='ink'?'lowink':'')} ref={container} style={styles}
         data-surface={coat['--coat'] ? layout.surface??'paper':undefined}
         data-framed={framed || undefined}
         data-title={layout.title} data-body={layout.body || layout.printMode || undefined}

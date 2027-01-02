@@ -27,17 +27,17 @@ export const defaultLayout: CardLayout = {version:4}
 export const frames = {classic:'经典',scroll:'羊皮卷',crest:'纹章',rune:'奥术',archive:'档案',gear:'魔导机械',tech:'工业切角',line:'极简',none:'无框'}
 export const themes = {
   classic:['经典','#ffffff','#174870','classic'],
-  clear:['清晰阅读','#ffffff','#174870','line'],
+  clear:['简洁','#ffffff','#174870','line'],
   ink:['低墨','#ffffff','#111111','line'],
-  neon:['爽博朋克','#081326','#40f2f5','line'],
-  parchment:['羊皮手稿','#fbf1d9','#79401f','scroll'],
-  royal:['皇家纹章','#f9f6ed','#183765','crest'],
-  arcane:['奥术秘典','#201836','#f6d69c','rune'],
-  forest:['森林秘境','#f2f6e9','#215c43','scroll'],
-  calamity:['赤红灾厄','#271a20','#ffa59a','crest'],
-  archive:['调查档案','#f6f4ee','#8b3028','archive'],
-  industrial:['赛博工业','#141719','#ffe342','tech'],
-  tactical:['战术终端','#0b2031','#78e2fd','gear'],
+  neon:['霓虹','#081326','#40f2f5','line'],
+  parchment:['羊皮纸','#fbf1d9','#79401f','scroll'],
+  royal:['纹章','#f9f6ed','#183765','crest'],
+  arcane:['奥术','#201836','#f6d69c','rune'],
+  forest:['森林','#f2f6e9','#215c43','scroll'],
+  calamity:['赤红','#271a20','#ffa59a','crest'],
+  archive:['档案','#f6f4ee','#8b3028','archive'],
+  industrial:['赛博工业','#0d0d0d','#fcee0a','tech'],
+  tactical:['终端','#0b2031','#78e2fd','gear'],
   custom:['自定义','#fffaf0','#864320','line']
 } as const satisfies Record<NonNullable<CardLayout['theme']>, readonly [string,string,string,NonNullable<CardLayout['frameStyle']>]>
 
