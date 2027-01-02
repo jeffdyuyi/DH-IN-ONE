@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     absolute: "关于本项目 | 匕首心&爽博朋克in one",
   },
   description:
-    "关于 DH-IN-ONE：集成《爽博朋克：渊边行者》特化车卡器、原版 DaggerHeart 车卡器、卡牌工坊 V4.2、战役文档编辑器与本地公共卡牌库中枢的一体化跑团工作台。",
+    "关于 DH-IN-ONE：集成《爽博朋克：渊边行者》特化车卡器、原版 DaggerHeart 车卡器、卡牌工坊、战役文档编辑器与本地公共卡牌库中枢的一体化跑团工作台。",
 }
 
 export default function AboutPage() {
@@ -69,7 +69,7 @@ export default function AboutPage() {
               <div className="rounded-xl border border-[#00FFA3]/30 bg-[#00FFA3]/[0.03] p-4 space-y-2">
                 <div className="font-bold text-[#00FFA3] text-sm">本项目：DH-IN-ONE（四合一平台）</div>
                 <p className="text-slate-300 leading-relaxed">
-                  由 <strong>不咕鸟（基德）</strong> 主导扩展与整合，在原项目优秀底座之上，引入了《爽博朋克：渊边行者》官方战役特化车卡引擎、卡牌工坊 V4.2、战役文档编辑器与公共本地卡牌库（Vault）。
+                  由 <strong>不咕鸟（基德）</strong> 主导扩展与整合，在原项目优秀底座之上，引入了《爽博朋克：渊边行者》官方战役特化车卡引擎、卡牌工坊、战役文档编辑器与公共本地卡牌库（Vault）。
                 </p>
                 <div className="text-slate-400">
                   维护者联系 QQ：<code className="text-[#00FFA3] bg-[#00FFA3]/10 px-1 py-0.5 rounded font-bold">442348584</code>
@@ -107,7 +107,7 @@ export default function AboutPage() {
               <div className="p-3 rounded-lg border border-white/5 bg-black/20 flex items-start gap-3">
                 <span className="font-bold text-[#F5F500] shrink-0 text-sm">/workshop</span>
                 <div>
-                  <strong className="text-white block text-xs">卡牌工坊 V4.2</strong>
+                  <strong className="text-white block text-xs">卡牌工坊</strong>
                   <span className="text-slate-400">
                     32 种卡牌制图与创作工具，内置 d60 战利品/消耗品灵感发生器与图片隐写导出。
                   </span>

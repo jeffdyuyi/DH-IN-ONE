@@ -173,7 +173,7 @@ export default function RootLayout({
             <Toaster />
             <FadeNotificationContainer />
             {/* 水印 */}
-            <div className="fixed bottom-2 left-2 text-gray-500 text-[11px] leading-tight opacity-75 pointer-events-none select-none z-30 font-sans print:hidden">
+            <div data-site-credits="" className="fixed bottom-2 left-2 text-gray-500 text-[11px] leading-tight opacity-75 pointer-events-none select-none z-30 font-sans print:hidden">
               本作品完全开源且免费
               <br />
               赛博扩展/工坊/战役/整合：不咕鸟（QQ：442348584）

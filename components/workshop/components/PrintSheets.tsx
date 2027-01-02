@@ -10,6 +10,8 @@ export type PrintPair = { id:string; width:number; height:number; front:string; 
 export function PrintOptions({options,change}:{options:Options;change:(o:Options)=>void}) {
   return <div className="space-y-2">
     <div className="flex gap-3 flex-wrap">
+      <button onClick={()=>change({...options,width:63,height:88})}>标准 63 × 88</button>
+      <button onClick={()=>change({...options,width:63.5,height:88.9})}>扑克 63.5 × 88.9</button>
       {(['width','height','margin','bleed','safe','dpi'] as const).map((key,i)=>
         <label key={key}>{['宽','高','纸边距','出血','安全边距','DPI'][i]} <input type="number" className="bg-transparent border rounded w-16"
           value={options[key]} min={i<2?20:key==='dpi'?150:0} max={i<2?279:key==='dpi'?600:30}
@@ -21,7 +23,7 @@ export function PrintOptions({options,change}:{options:Options;change:(o:Options
       <ArtworkInput back label="选择统一卡背" ratio={options.width>0&&options.height>0?options.width/options.height:63/88} onChange={cover=>change({...options,cover})}/>
       {options.cover && <button onClick={()=>change({...options,cover:''})}>清除统一卡背</button>}
     </div>
-    <p>单位为毫米，单卡指定尺寸优先。卡面等比置于安全区，边缘颜色延展至出血线。规则背面优先，其次为统一卡背、单卡卡背。无背面时保留空位。</p>
+    <p>单位为毫米，单卡指定尺寸优先。卡面等比置于安全区，边缘颜色延展至出血线。规则续面和单卡自定义优先，统一卡背仅补充默认背面。金属与箔光仅模拟视觉效果。无背面时保留空位。</p>
   </div>
 }
 
@@ -71,7 +73,7 @@ export async function printPair(card:CardData,o:Options,mount:(back:boolean)=>HT
   let back:string|undefined
   if(o.flip!=='single') {
     if(holder?.dataset.rules) back=await raster(mount(true))
-    else if(o.cover && card.workshopLayout?.showBack!==false) back=o.cover
+    else if(o.cover && card.workshopLayout?.showBack!==false && !card.workshopBack && !card.workshopLayout?.backMode) back=o.cover
     else if(holder?.dataset.duplex) back=await raster(mount(true))
   }
   return {id:card.id,width,height,front,back}

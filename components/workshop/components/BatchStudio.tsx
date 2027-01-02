@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { CardData, CardType, LibraryItem } from '../types'
-import { applyStyle, classify, commit, differences, forGroup, Group, groups, importFile, message, newGroup, Row, saveGroup, stage } from '../batch'
-import { cardPngs, pngName, downloadFile, presets } from '../utils'
-import { cardWarnings, switchMode } from '../layout'
+import { CardLayout, CardData, CardType, LibraryItem } from '../types'
+import { applySuite, styleOnly, applyStyle, classify, commit, differences, forGroup, Group, groups, importFile, message, newGroup, Row, saveGroup, stage } from '../batch'
+import { albumEntry, albumHtml } from '../album'
+import { editablePngWarning, cardPngs, pngName, downloadFile, presets } from '../utils'
+import { dimensions, defaultLayout, themes, cardWarnings, switchMode } from '../layout'
 import { TOOL_CONFIG } from '../constants'
 import { convertToCCPack } from '../ccExporter'
 import { convertToFvttJson, isFvttCompatible } from '../fvttExporter'
@@ -21,6 +22,9 @@ function download(data: unknown, name: string) {
   downloadFile(new Blob([json(data)], { type: 'application/json' }), name + '.json')
 }
 const formats = {
+  album:'电子卡册 · 阅读与离线 HTML',
+  pure:'纯图片 PNG 压缩包 · 不含编辑数据',
+  webp:'WebP 压缩包 · 轻量分享',
   print: 'A4 拼版 · 打印或另存为 PDF',
   json: 'JSON 数组 · 保留工坊字段及有效排版',
   png: 'PNG 压缩包 · 正背面分别出图，内嵌可编辑数据',
@@ -47,6 +51,74 @@ class CardBoundary extends React.Component<{ children: React.ReactNode }, { erro
   }
 }
 
+function Gallery({items,open}:{items:{card:CardData;index:number;issues:string[]}[];open:(index:number)=>void}){
+  const [theme,setTheme]=useState('')
+  const [kind,setKind]=useState('')
+  const [issuesOnly,setIssues]=useState(false)
+  const [side,setSide]=useState('front')
+  const [scale,setScale]=useState(48)
+  const [equal,setEqual]=useState(true)
+  const [page,setPage]=useState(0)
+  const [measured,setMeasured]=useState<Record<number,string>>({})
+  const gallery=useRef<HTMLDivElement>(null)
+  const filtered=items.filter(({card,index,issues})=>(!theme||(card.workshopLayout?.theme??'classic')===theme)&&(!kind||card.type===kind)&&(!issuesOnly||issues.length||measured[index]))
+  const last=Math.max(0,Math.ceil(filtered.length/12)-1)
+  const start=Math.min(page,last)*12
+  React.useEffect(()=>{
+    const el=gallery.current!
+    function read(){
+      const changes:Record<number,string>={}
+      el.querySelectorAll<HTMLElement>('[data-tile]').forEach(tile=>{
+        const errors=Array.from(tile.querySelectorAll<HTMLElement>('[data-face]'),f=>f.dataset.layoutError).filter(Boolean)
+        if(errors.length)changes[Number(tile.dataset.tile)]=errors.join('，')
+      })
+      if(Object.keys(changes).length)setMeasured(prev=>Object.entries(changes).every(([k,v])=>prev[+k]===v)?prev:{...prev,...changes})
+    }
+    const observer=new MutationObserver(read)
+    observer.observe(el,{subtree:true,attributes:true,attributeFilter:['data-layout-error'],childList:true})
+    read();return ()=>observer.disconnect()
+  },[])
+  return <div ref={gallery} className="space-y-3 mt-3">
+    <div className={bar}>
+      <select className={input} aria-label="筛选卡种" value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}}>
+        <option value="">全部卡种</option>{Object.values(CardType).map(t=><option key={t} value={t}>{TOOL_CONFIG[t].label}</option>)}
+      </select>
+      <select className={input} aria-label="筛选主题" value={theme} onChange={e=>{setTheme(e.target.value);setPage(0)}}>
+        <option value="">全部主题</option>{Object.entries(themes).map(([k,[v]])=><option value={k} key={k}>{v}</option>)}
+      </select>
+      <select className={input} aria-label="统一翻面" value={side} onChange={e=>setSide(e.target.value)}>
+        <option value="front">正面</option><option value="back">背面</option><option value="both">正反面对照</option>
+      </select>
+      <label>缩放 {scale}% <input type="range" min={25} max={100} value={scale} onChange={e=>setScale(+e.target.value)}/></label>
+      <label><input type="checkbox" checked={equal} onChange={e=>setEqual(e.target.checked)}/> 等宽</label>
+      <label><input type="checkbox" checked={issuesOnly} onChange={e=>{setIssues(e.target.checked);setPage(0)}}/> 仅问题卡</label>
+      <span>{filtered.length} 张 · {start/12+1}/{last+1}</span>
+      <button className={btn} disabled={!start} onClick={()=>setPage(start/12-1)}>上一页</button>
+      <button className={btn} disabled={start/12===last} onClick={()=>setPage(start/12+1)}>下一页</button>
+    </div>
+    <p className="text-xs">每页最多 12 张，布局检查覆盖已展示的卡面。点击卡片进入暂存编辑。</p>
+    <style>{`.workshop-gallery button{display:none}
+      .workshop-gallery [data-reverse]:has(.dh-face:not([data-duplex])){aspect-ratio:5/7;display:grid;place-content:center;border:1px dashed #94a3b8}
+      .workshop-gallery [data-reverse]:has(.dh-face:not([data-duplex])) .dh-face{display:none}
+      .workshop-gallery [data-reverse]:has(.dh-face:not([data-duplex]))::after{content:"无背面";display:block;text-align:center;font-size:24px}`}</style>
+    <div className="workshop-gallery flex items-start gap-4 flex-wrap">
+      {filtered.slice(start,start+12).map(({card,index,issues})=>{
+        const width=dimensions(card.workshopLayout??defaultLayout,card.type).width
+        const ratio=scale/100*(equal?400/width:1)
+        return <div key={index} data-tile={index} className="cursor-pointer max-w-full overflow-auto rounded-lg border border-slate-400/30 p-2 hover:border-sky-500" role="button" tabIndex={0}
+          onClick={()=>open(index)} onKeyDown={e=>{if(e.key==='Enter')open(index)}}>
+          <div className="font-bold mb-1">{index+1} · {card.name||'未命名'}</div>
+          <div className="flex gap-2 items-start">{(side==='both'?['front','back']:[side]).map(s=>
+            <div key={s} data-reverse={s==='back'||undefined} style={{zoom:ratio,width,flexShrink:0}}>
+              <CardBoundary><CardPreview data={card} exportBack={s==='back'} elementId={'tile-'+index+'-'+s}/></CardBoundary>
+            </div>)}</div>
+          <p className="text-xs text-amber-700">{[...issues,measured[index]].filter(Boolean).join('，')}</p>
+        </div>
+      })}
+    </div>
+  </div>
+}
+
 export default function BatchStudio({ library, initial, update, close }: Props) {
   const [rows, setRows] = useState<Row[]>(() => library.filter(i => initial.has(i.id)).map(fromLibrary))
   const [index, setIndex] = useState(0)
@@ -57,9 +129,62 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
   const [progress, setProgress] = useState('')
   const cancel = useRef(false)
   const [group, setGroup] = useState(newGroup)
+  const [gallery,setGallery]=useState(false)
+  const [suite,setSuite]=useState('')
+  const [cover,setCover]=useState('')
+  const [replaceLook,setReplaceLook]=useState(false)
+  const [generation,bump]=React.useReducer(n=>n+1,0)
+  type Snapshot={rows:Row[];group:Group}
+  const history=useRef<{list:Snapshot[];index:number}>({list:[],index:0}).current
+  const here=history.list[history.index]
+  const active=here?.group===group && here.rows===rows
+  const canUndo=active&&history.index>0
+  const canRedo=active&&history.index<history.list.length-1
+  function stageBatch(nextRows:Row[],nextGroup:Group){
+    history.list=active?history.list.slice(0,history.index+1):[{rows,group}]
+    history.list.push({rows:nextRows,group:nextGroup})
+    if(history.list.length>12)history.list.shift()
+    history.index=history.list.length-1
+    setRows(nextRows);setGroup(nextGroup);bump()
+  }
+  function restoreBatch(offset:number){
+    const next=history.list[history.index+offset]
+    if(!active||!next)return
+    history.index+=offset
+    setRows(next.rows);setGroup(next.group);bump()
+  }
   const [saved, setSaved] = useState<Group[]>(() => { try { return groups() } catch { return [] } })
-  const [format, setFormat] = useState<Format>('json')
+  const [currentFormat, setFormat] = useState<Format>('json')
   const [paper,setPaper] = useState(paperDefaults)
+  const [book,setBook]=useState(0)
+  const [books,setBooks]=useState<{entries:string[];name:string;ids:string[]}[]>([])
+  const reader=useRef<HTMLIFrameElement>(null)
+  const [storageError,setStorageError]=useState(false)
+  const album=books[book]
+  const previewBook=useMemo(()=>{
+    if(!album)return
+    const keys=album.ids.map(id=>'dh.workshop.favorite:'+id)
+    let favorites:boolean[]|undefined
+    try{favorites=keys.map(key=>localStorage.getItem(key)==='1')}catch{/* Storage unavailable: use temporary stars. */}
+    const offline=new Blob([albumHtml(album.name,album.entries)],{type:'text/html;charset=utf-8'})
+    return {keys,offline,temporary:!favorites,html:albumHtml(album.name,album.entries,favorites)}
+  },[album])
+  React.useEffect(()=>{
+    if(!previewBook||previewBook.temporary)return
+    function receive(e:MessageEvent){
+      if(!reader.current || e.source!==reader.current.contentWindow || e.data?.type!=='workshop:favorite')return
+      const {index,active}=e.data
+      if(!Number.isInteger(index)||index<0||index>=previewBook!.keys.length||typeof active!=='boolean')return
+      const key=previewBook!.keys[index]
+      try{
+        if(active)localStorage.setItem(key,'1')
+        else localStorage.removeItem(key)
+      }catch{setStorageError(true)}
+    }
+    window.addEventListener('message',receive)
+    return ()=>window.removeEventListener('message',receive)
+  },[previewBook])
+  const [volume,setVolume]=useState(20)
   const [sheets,setSheets] = useState<PrintPair[]>([])
   const [omitted,setOmitted] = useState<string[]>([])
   const [print, setPrint] = useState<{card: CardData; back: boolean; key: string}>()
@@ -75,7 +200,7 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
   const current = rows[index]
   const selected = rows.filter((r): r is Row & {card:CardData} => !!r.card && r.selected && r.decision !== 'skip')
   const existing = new Map(library.map(i => [i.id, i]))
-  const effective = (card: CardData) => forGroup(card, group)
+  const effective = (card: CardData) => forGroup(card, group, existing)
   const preview = current?.card && effective(current.card)
   const unsupported = selected.filter(r => !isFvttCompatible(r.card.type))
   const patch = (key: string, changes: Partial<Row>) =>
@@ -88,8 +213,8 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
     setRows(prev => [...prev, ...items])
   }
   function bulk(change: (c: CardData) => CardData) {
-    setRows(rows.map(r => r.card && r.selected && r.decision !== 'skip'
-      ? { ...r, card: change(r.card), output: undefined, render: undefined, local: undefined } : r))
+    stageBatch(rows.map(r => r.card && r.selected && r.decision !== 'skip'
+      ? { ...r, card: change(r.card), output: undefined, render: undefined, local: undefined } : r),group)
   }
   function persist(next: Group, remove = false) {
     try {
@@ -151,13 +276,15 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
       }
     })
   }
-  async function output(retry: boolean) {
+  async function output(retry: boolean,format:Format=currentFormat) {
     const tasks = selected.filter(r => !retry || r.output?.startsWith(format + ' 失败'))
     if (!tasks.length) { setNotice('没有匹配的任务'); return }
     if (!confirm(formats[format] + '。\n共 ' + tasks.length + ' 张，导出当前暂存内容。' +
+      (format==='png'?editablePngWarning:'')+
       (format === 'fvtt' ? '不支持的卡牌将跳过。' : ''))) return
     await run(async () => {
-      const zip = format === 'png' || format === 'fvtt' ? new (await import('jszip')).default() : null
+      const entries:string[]=[]
+      const zip = ['png','pure','webp','fvtt'].includes(format) ? new (await import('jszip')).default() : null
       const name = group.name.trim() || '工坊卡组'
       const meta = {name, author:group.author, version:group.version, description:group.source}
       const done: typeof tasks = []
@@ -167,14 +294,14 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
         if (cancel.current) break
         setProgress('导出 ' + (i+1) + '/' + tasks.length)
         let card = effective(r.card)
-        if(format==='print' && card.workshopLayout){
+        if(format==='print'){
           card=switchMode(card,true)
           const layout=card.workshopLayout!
           card={...card,workshopLayout:{...layout,printSize:layout.printSize??{width:paper.width,height:paper.height}}}
         }
         const file = (i+1) + '-' + (card.name || '未命名').replace(/[\\/:*?"<>|]/g,'_')
         try {
-          if (format === 'png' || format === 'print') {
+          if (format === 'png' || format==='webp'||format==='pure'||format==='album'||format === 'print') {
             const mount = (back: boolean) => {
               flushSync(() => setPrint({card,back,key:r.key}))
               const el=document.getElementById('batch-print')
@@ -183,10 +310,16 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
             }
             if(format==='print') pairs.push(await printPair(card,paper,mount))
             else {
-              const front=await cardPngs(mount(false).id,card)
-              const back=document.getElementById('batch-print')?.closest('[data-duplex]') ? await cardPngs(mount(true).id,card) : []
-              front.forEach((blob,j)=>zip!.file(pngName(file,j,front.length),blob))
-              back.forEach((blob,j)=>zip!.file(pngName(file+'-背面',j,back.length),blob))
+              const kind=format==='album'?'webp':format
+              const root=mount(false)
+              const front=await cardPngs(root.id,card,kind)
+              const back=root.closest('[data-duplex]') ? await cardPngs(mount(true).id,card,kind) : []
+              if(format==='album'){
+                entries.push(await albumEntry(card,front,back,back.length?mount(false):root))
+              }else{
+                for(const [parts,suffix] of [[front,''],[back,'-背面']] as const)
+                  parts.forEach((blob,j)=>zip!.file(pngName(file+suffix,j,parts.length,kind),blob))
+              }
             }
             patch(r.key,{render:'已渲染'})
           } else if (format === 'fvtt') {
@@ -202,11 +335,25 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
           done.push(r)
           patch(r.key,{output:format+' 待打包'})
         } catch (e) {
-          patch(r.key,{output:format+' 失败 · '+message(e), ...(format==='png'||format==='print' ? {render:'渲染失败'} : {})})
+          patch(r.key,{output:format+' 失败 · '+message(e), ...(['png','pure','webp','album','print'].includes(format) ? {render:'渲染失败'} : {})})
         }
         if (format === 'png' || format==='print' || i % 8 === 0) await new Promise(resolve => setTimeout(resolve,0))
       }
       if (!done.length) return
+      if(format==='album'){
+        const count=Math.ceil(entries.length/volume)
+        const books=Array.from({length:count},(_,i)=>{
+          const title=name+(count>1?' · '+(i+1):'')
+          const start=i*volume
+          return {name:title,entries:entries.slice(start,start+volume),ids:done.slice(start,start+volume).map(r=>r.card.id)}
+        })
+        setStorageError(false)
+        setBooks(books)
+        setBook(0)
+        if(entries.length!==tasks.length)alert('已生成 '+entries.length+' 张，未收录 '+(tasks.length-entries.length)+' 张。请查看处理报告。')
+        done.forEach(r=>patch(r.key,{output:'卡册已生成'}))
+        return
+      }
       if(format==='print'){
         done.forEach(r=>patch(r.key,{output:'已拼版'}))
         setOmitted(tasks.filter(r=>!done.includes(r)).map(r=>r.card.name||r.card.id))
@@ -281,7 +428,6 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
           <input className={input+' w-32'} placeholder="作者" value={creator} onChange={e=>setCreator(e.target.value)}/>
           <input className={input+' w-32'} placeholder="归属" value={owner} onChange={e=>setOwner(e.target.value)}/>
           <button className={btn} disabled={!creator&&!owner} onClick={()=>bulk(c=>({...c,...(creator?{creator}:{}),...(owner?{owner}:{})}))}>暂存修改</button>
-          <button className={btn} onClick={()=>{if(confirm('只升级选中的旧卡排版？确认入库后生效。'))bulk(c=>c.workshopLayout?c:{...c,workshopLayout:{version:4}})}}>升级 V3</button>
           <button className={primary} onClick={()=>save()}>确认选中项入库</button>
           <button className={btn} onClick={()=>save(true)}>只重试同步失败项</button>
         </div>
@@ -298,13 +444,52 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
           <button className={btn} disabled={!preset} onClick={()=>{
             const layout = styles?.get(preset)
             if (!layout) return
-            const targets = selected.filter(r=>group.ids.includes(r.card.id)&&r.card.type===presetType&&r.card.workshopLayout)
-            if (!targets.length) { setNotice('先保存卡组并选择组内对应类型的 V4 卡'); return }
+            const targets = selected.filter(r=>group.ids.includes(r.card.id)&&r.card.type===presetType)
+            if (!targets.length) { setNotice('先保存卡组并选择组内对应类型的卡牌'); return }
             if (!confirm('应用到 '+targets.length+' 张，跳过 '+(selected.length-targets.length)+' 张。'+(override?'覆盖微调':'保留微调')+'。保存卡组后持久化。')) return
-            setGroup(applyStyle(group,targets.map(r=>r.card.id),{type:presetType,layout,override}))
+            stageBatch(rows,applyStyle(group,targets.map(r=>r.card.id),{type:presetType,layout,override}))
           }}>预览组内效果</button>
-          <button className={btn} onClick={()=>setGroup(applyStyle(group,selected.map(r=>r.card.id)))}>移除选中项预设</button>
+          <button className={btn} onClick={()=>stageBatch(rows,applyStyle(group,selected.map(r=>r.card.id)))}>移除选中项预设</button>
         </div>
+      </section>
+      <section className={box}>
+        <div className={bar}>
+          <strong>卡组美术套装</strong>
+          <select aria-label="美术套装" className={input} value={suite} onChange={e=>setSuite(e.target.value)}>
+            <option value="">取当前卡外观</option>
+            {Object.entries(themes).map(([k,[name]])=><option value={k} key={k}>{name}</option>)}
+          </select>
+          <select aria-label="套装卡背" className={input} value={cover} onChange={e=>setCover(e.target.value)}>
+            <option value="">沿用各卡卡背</option>
+            {library.filter(i=>i.data.workshopBack).map(i=><option key={i.id} value={i.id}>{i.data.name} · 卡背</option>)}
+          </select>
+          <label><input type="checkbox" checked={replaceLook} onChange={e=>setReplaceLook(e.target.checked)}/> 替换同项外观和所选背图</label>
+          <button className={primary} disabled={!selected.length||(!suite&&!current?.card)} onClick={()=>{
+            const base:CardLayout=suite?{version:4 as const,theme:suite as CardLayout['theme']}:styleOnly(preview?.workshopLayout??defaultLayout)
+            const ids=selected.map(r=>r.card.id)
+            delete base.backMode
+            delete base.backText
+            delete base.backBadge
+            const next=applySuite(group,ids,{layout:base,backId:cover||undefined,override:replaceLook})
+            const conflicts=selected.filter(({card})=>cardWarnings(card).length||card.workshopLayout?.regions||card.workshopLayout?.fixed).length
+            const protectedCount=selected.filter(({card})=>card.workshopBack||Object.keys(styleOnly(card.workshopLayout??defaultLayout)).length>1).length
+            if(confirm('应用至 '+ids.length+' 张 · '+(suite?'仅主题':'主题、边框、徽章、水印和工艺')+(cover?'，含所选背图':'')+'。已有外观或背图 '+protectedCount+' 张，'+(replaceLook?'覆盖指定项':'保留单卡微调')+'。需复核字段或锁定区域 '+conflicts+' 张，重新压缩 0 张。仅预览与导出生效，保存卡组后记住。'))stageBatch(rows,next)
+          }}>应用套装</button>
+          <button className={btn} disabled={!group.suites?.length} onClick={()=>stageBatch(rows,applySuite(group,selected.map(r=>r.card.id)))}>移除套装</button>
+          <button className={btn} disabled={!canUndo} onClick={()=>restoreBatch(-1)}>撤销批量</button>
+          <button className={btn} disabled={!canRedo} onClick={()=>restoreBatch(1)}>重做批量</button>
+        </div>
+        <p className="text-xs">套装不改写原卡及区域顺序。保存卡组只记录已入库卡牌的引用。背图引用来源卡，关闭装饰卡背或已有规则续文时不显示。</p>
+        <button className={btn} onClick={()=>setGallery(!gallery)}>{gallery?'收起平铺':'卡组平铺'}</button>
+        {gallery && <Gallery key={group.id+'-'+generation} items={rows.flatMap((r,index)=>{
+          if(!r.card)return []
+          const card=effective(r.card)
+          const backId=group.suites?.find(s=>s.ids.includes(card.id))?.backId
+          const issues=cardWarnings(card)
+          if(backId&&!existing.get(backId)?.data.workshopBack)issues.push('来源卡背缺失')
+          if(r.error)issues.push(r.error)
+          return [{card,index,issues}]
+        })} open={i=>{setIndex(i);setGallery(false);requestAnimationFrame(()=>document.getElementById('batch-preview')?.scrollIntoView({block:'center'}))}}/>}
       </section>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={box}>
@@ -393,20 +578,32 @@ export default function BatchStudio({ library, initial, update, close }: Props) 
       </div>
       <section className={box}>
         <div className={bar}>
-          <select className={input} value={format} onChange={e=>setFormat(e.target.value as Format)}>
+          <select className={input} value={currentFormat} onChange={e=>setFormat(e.target.value as Format)}>
             {Object.entries(formats).map(([k,v])=><option key={k} value={k}>{v}</option>)}
           </select>
           <button className={primary} onClick={()=>output(false)}>导出选中项</button>
+          {currentFormat!=='album' && <button className={btn} onClick={()=>output(false,'album')}>阅读选中卡牌</button>}
           <button className={btn} onClick={()=>output(true)}>仅重试此格式失败项</button>
           <button className={btn} onClick={()=>download(rows.map(({source,card,error,local,sync,render,output},i)=>({
             source,id:card?.id,status:labels[i],warnings:card&&cardWarnings(card),error,local,sync,render,output
           })),'工坊处理报告')}>下载报告</button>
         </div>
-        {format==='print' && <PrintOptions options={paper} change={setPaper}/>}
-        {format==='fvtt' && <p>不支持 {unsupported.length} 张 · {unsupported.map(r=>r.card.name).join('、')}</p>}
-        {format==='cc' && <p>使用卡组名称、作者和版本生成卡包。同名条目可能产生相同 ID，需改名后重试。</p>}
+        {currentFormat==='album' && <label>每册张数 <input type="number" className={input+' w-20'} min={1} max={100} value={volume} onChange={e=>setVolume(Math.min(100,Math.max(1,Math.floor(+e.target.value)||1)))}/> 仅含选中卡的成品图、卡名与分类。大卡组建议分批勾选。</label>}
+        {currentFormat==='print' && <PrintOptions options={paper} change={setPaper}/>}
+        {currentFormat==='fvtt' && <p>不支持 {unsupported.length} 张 · {unsupported.map(r=>r.card.name).join('、')}</p>}
+        {currentFormat==='cc' && <p>使用卡组名称、作者和版本生成卡包。同名条目可能产生相同 ID，需改名后重试。</p>}
       </section>
     </fieldset>
+    {album && previewBook && <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-white">
+      <div className="flex gap-3 flex-wrap items-center p-2">
+        {books.length>1 && <select className="bg-slate-800" value={book} onChange={e=>setBook(+e.target.value)}>{books.map((b,i)=><option key={i} value={i}>第 {i+1} 册</option>)}</select>}
+        <button className={primary} onClick={()=>downloadFile(previewBook.offline,album.name+'.html')}>下载离线卡册</button>
+        <span>{(previewBook.offline.size/1048576).toFixed(2)} MB</span>
+        <button onClick={()=>{setBooks([])}}>关闭卡册</button>
+      </div>
+      {(storageError||previewBook.temporary) && <p role="alert" className="text-amber-300 px-3">本地存储不可用，收藏更改可能仅本次有效。</p>}
+      <iframe key={book} ref={reader} title="电子卡册" className="flex-1 w-full" sandbox="allow-scripts" allowFullScreen srcDoc={previewBook.html}/>
+    </div>}
     {!!sheets.length && <PrintSheets pairs={sheets} omitted={omitted} options={paper} close={()=>setSheets([])}/>}
     {print && <div className="fixed top-0 pointer-events-none" style={{left:-12000}} aria-hidden>
       <CardBoundary key={print.key}>

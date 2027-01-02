@@ -198,7 +198,7 @@ export function CyberpunkTopBar({
             <Link
               href="/workshop"
               className="rounded px-2 py-1 text-[11px] text-slate-300 hover:text-[#F5F500] hover:bg-[#6C00FF]/20 transition-colors"
-              title="前往 卡牌工坊 V4.2"
+              title="前往 卡牌工坊"
             >
               工坊
             </Link>
@@ -251,7 +251,7 @@ export function CyberpunkTopBar({
                   style={isLightPreview ? { color: '#0F172A' } : { color: '#F1F5F9' }}
                 >
                   <span className="h-2 w-2 rounded-full bg-[#F5F500]" />
-                  <span>卡牌工坊 V4.2</span>
+                  <span>卡牌工坊</span>
                 </Link>
                 <Link
                   href="/campaign"

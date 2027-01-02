@@ -12,6 +12,18 @@ export interface Announcement {
 
 export const announcements: Announcement[] = [
   {
+    id: "2027-01-02-workshop-album",
+    date: "2027-01-02",
+    title: "卡牌工坊 V4.5 · 统一编辑器、材质工艺与电子卡册",
+    content: `
+32 种卡牌沿用各自的构图，已有卡牌可直接打开。点击预览定位字段，开启辅助线后可调整区域顺序和高度。外观设置新增材质工艺、图文卡背和原图重新裁剪。
+
+从「批量制卡与卡组」选择卡牌，可阅读或分册下载离线 HTML。在线收藏保存在当前浏览器，离线卡册仅保留本次阅读的收藏。
+
+可编辑 PNG 会保留隐藏的插画、图标和卡背。公开分享建议选择纯图片 PNG 或 WebP。
+`,
+  },
+  {
     id: "2027-01-01-workshop-typography",
     date: "2027-01-01",
     title: "卡牌工坊 V4.2 · 恢复模板字号，调整短卡效果框位置",

@@ -3,7 +3,7 @@ import { CardData, CardType, WeaponData, ArmorData, NpcData, ClassData, DomainDa
 import { Markdown, parseInline } from './Markdown';
 
 import { AdaptiveFace } from './LayoutControls';
-import { validLayout } from '../layout';
+import { defaultLayout, validLayout } from '../layout';
 
 interface Props {
   exportBack?: boolean;
@@ -14,7 +14,7 @@ interface Props {
 
 // --- Styled Components ---
 
-const Wrapper = ({ children, className = "", id }: { children?: React.ReactNode; className?: string; id?: string }) => (
+const Wrapper = ({ decor, children, className = "", id }: { decor?: React.ReactNode; children?: React.ReactNode; className?: string; id?: string }) => (
   <div 
     id={id || "card-preview"}
     className={`relative w-[400px] min-h-[560px] flex flex-col p-6 overflow-hidden transition-colors duration-300
@@ -45,6 +45,7 @@ const Wrapper = ({ children, className = "", id }: { children?: React.ReactNode;
     <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-slate-900 dark:border-amber-600/50 z-10"></div>
     <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-slate-900 dark:border-amber-600/50 z-10"></div>
 
+    {decor}
     <div className="relative z-10 flex-grow flex flex-col">
       {children}
     </div>
@@ -53,9 +54,9 @@ const Wrapper = ({ children, className = "", id }: { children?: React.ReactNode;
 
 const Header = ({ title, subtitle, type }: { title: string, subtitle?: string, type: string }) => (
   <div className="border-b-2 border-slate-800/20 dark:border-amber-800/50 pb-3 mb-4">
-    <div className="flex justify-between items-baseline">
+    <div className="flex justify-between items-baseline gap-2">
       <h2 className="text-2xl font-serif font-bold text-blue-900 dark:text-amber-500 tracking-wide whitespace-pre-wrap" style={{ fontFamily: '"Noto Serif SC", serif' }}>{title}</h2>
-      <span className="text-xs uppercase tracking-widest text-slate-500 dark:text-zinc-500 ml-2 shrink-0" style={{ fontFamily: '"Noto Sans SC", sans-serif' }}>{type}</span>
+      <span className="text-xs uppercase tracking-widest text-slate-500 dark:text-zinc-500 shrink-0 max-w-[45%] text-right" style={{ fontFamily: '"Noto Sans SC", sans-serif' }}>{type}</span>
     </div>
     {subtitle && <div className="text-sm text-slate-600 dark:text-zinc-400 italic mt-1" style={{ fontFamily: '"Noto Serif SC", serif' }}>{subtitle}</div>}
   </div>
@@ -635,12 +636,12 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
                         <Markdown text={d.content} />
                      </div>
                      {/* Watermark-like decoration */}
-                     <div className="absolute right-2 bottom-2 text-6xl text-teal-900/5 dark:text-teal-500/10 pointer-events-none" style={data.workshopLayout ? {fontSize:40,lineHeight:1}:undefined}>?</div>
+                     <div className="absolute right-2 bottom-2 text-6xl text-teal-900/5 dark:text-teal-500/10 pointer-events-none" style={{fontSize:40,lineHeight:1}}>?</div>
                   </div>
                </div>
 
                {d.note && (
-                   <div className={data.workshopLayout ? 'mt-6' : 'mt-6 -rotate-1 transform transition-transform hover:rotate-0'}>
+                   <div className="mt-6">
                        <div className="bg-yellow-100 dark:bg-yellow-900/80 p-3 shadow-md text-slate-800 dark:text-yellow-100 text-sm font-serif italic border-l-4 border-yellow-400">
                            <span className="font-bold not-italic mr-2 text-xs uppercase text-yellow-700 dark:text-yellow-500">Note:</span>
                            <Markdown text={d.note} className="inline" />
@@ -1115,7 +1116,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
         {/* Header (含正方形 Icon 徽章) */}
         <div className="bg-[#FCEE0A] text-[#0D0D0D] p-3 px-4 relative shrink-0 flex items-center gap-3 shadow-sm">
           {/* 左侧正方形 Icon 徽章 */}
-          {layout?.showIcon !== false && <div className="w-11 h-11 rounded-lg border-2 border-[#0D0D0D] bg-[#0D0D0D] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
+          {layout.showIcon !== false && !layout.badge && !layout.badgePlace && <div className="w-11 h-11 rounded-lg border-2 border-[#0D0D0D] bg-[#0D0D0D] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
             {d.icon ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={d.icon} alt={d.name || ''} className="w-full h-full object-cover" />
@@ -1134,7 +1135,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
               </div>
             ) : null}
             <div data-card-title="" className={`text-[17px] font-black leading-tight tracking-wide text-[#0D0D0D] truncate ${tierVal ? 'pr-12' : ''}`}>
-              {d.name || (data.workshopLayout ? '未命名义体' : '微型皮下线圈')}
+              {d.name || '未命名义体'}
             </div>
             {d.cyberType && (
               <div className="text-[10px] font-bold text-[#4A4600] uppercase tracking-wider mt-0.5">
@@ -1230,7 +1231,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
         {/* Header (含正方形 Icon 徽章与钛空冰青 Banner) */}
         <div className="bg-gradient-to-r from-sky-400 to-cyan-300 dark:from-[#00E5FF] dark:to-[#38BDF8] text-[#041A2E] dark:text-[#050B14] p-3 px-4 relative shrink-0 flex items-center gap-3 shadow-md">
           {/* 左侧正方形 Icon 徽章 */}
-          {layout?.showIcon !== false && <div className="w-11 h-11 rounded-lg border-2 border-[#041A2E] bg-[#041A2E] dark:border-[#050B14] dark:bg-[#050B14] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
+          {layout.showIcon !== false && !layout.badge && !layout.badgePlace && <div className="w-11 h-11 rounded-lg border-2 border-[#041A2E] bg-[#041A2E] dark:border-[#050B14] dark:bg-[#050B14] flex items-center justify-center shrink-0 overflow-hidden shadow-inner font-sans select-none p-0.5">
             {d.icon ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={d.icon} alt={d.name || ''} className="w-full h-full object-cover" />
@@ -1249,7 +1250,7 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
               </div>
             ) : null}
             <div data-card-title="" className={`text-[17px] font-black leading-tight tracking-wide text-[#041A2E] dark:text-[#050B14] truncate ${tierVal ? 'pr-12' : ''}`}>
-              {d.name || (data.workshopLayout ? '未命名装备' : '外置战备装备')}
+              {d.name || '未命名装备'}
             </div>
             {d.gearType && (
               <div className="text-[10px] font-bold text-sky-950 dark:text-[#064E66] uppercase tracking-wider mt-0.5">
@@ -1397,18 +1398,15 @@ const CardPreview: React.FC<Props> = ({ data, elementId, onLayout, exportBack })
     );
   };
 
-  const layout = data.workshopLayout;
+  const layout = validLayout(data.workshopLayout) ? data.workshopLayout : defaultLayout;
   const tech = data.type === CardType.CYBERWARE ? renderCyberwareContent()
     : data.type === CardType.EXTERNAL_GEAR ? renderExternalGearContent() : null;
   const content = tech ? null : isEnvironment ? renderEnvironmentContent() : renderContent();
   const footer = <Footer creator={data.creator} owner={data.owner} />;
-  if (!validLayout(layout)) {
-    return tech ?? <Wrapper id={elementId || "card-preview"}>{content}{footer}</Wrapper>;
-  }
   return <AdaptiveFace key={data.id} type={data.type} layout={layout} edit={onLayout} exportBack={exportBack}
-    name={data.name} art={data.workshopArt} cover={data.workshopBack} footerCount={tech ? 2 : 1}
-    frame={nodes => tech ? React.cloneElement(tech, {}, nodes)
-      : <Wrapper id={elementId || "card-preview"}>{nodes}</Wrapper>}>
+    icon={data.icon} name={data.name} art={data.workshopArt} cover={data.workshopBack} footerCount={tech ? 2 : 1}
+    frame={(nodes,decor) => tech ? React.cloneElement(tech, {}, decor, nodes)
+      : <Wrapper decor={decor} id={elementId || "card-preview"}>{nodes}</Wrapper>}>
     {tech ? tech.props.children : [content?.props.children, footer]}
   </AdaptiveFace>;
 };

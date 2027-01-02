@@ -5,20 +5,18 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { CardType, CardData, LibraryItem } from './types';
 import { TOOL_CONFIG, DEFAULT_VALUES, TOOL_CATEGORIES, CATEGORY_CONFIG, CardCategory, CATEGORY_ORDER } from './constants';
-import { saveCardAsImage, copyImageToClipboard, loadDataFromImage, saveToLibrary, deleteFromLibrary } from './utils';
+import { loadDataFromImage, saveToLibrary, deleteFromLibrary } from './utils';
 import { navigateToPage } from '@/lib/utils';
 import { TOOL_ICONS, renderToolIcon } from './icons';
-import CardPreview from './components/CardPreview';
-import { LayoutControls } from './components/LayoutControls';
-import { blankCard, readCard, switchMode } from './layout';
+import Workbench from './components/Workbench';
+import { readCard } from './layout';
 import { readLibrary } from './library';
-import CardEditor from './components/CardEditor';
 import SidebarItem from './components/SidebarItem';
 import LibraryDetailModal from './components/LibraryDetailModal';
 import PortalView from './components/PortalView';
 import LibraryView from './components/LibraryView';
 import { 
-  Download, Upload, Copy, Save, Library, X, RotateCcw,
+  Upload, Save, Library, X, RotateCcw,
   Menu, ChevronLeft, FileJson, AlertCircle, FilePlus, Home
 } from 'lucide-react';
 
@@ -35,7 +33,8 @@ export function CardWorkshopApp() {
   const [selectedLibItem, setSelectedLibItem] = useState<LibraryItem | null>(null); // For detail view
   
   // Modals
-  const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const savedCard = useRef<CardData | undefined>(undefined)
+  const [revision, setRevision] = useState(0);
   const [showSaveOptions, setShowSaveOptions] = useState(false); // Overwrite vs New
 
   // UI State
@@ -44,12 +43,6 @@ export function CardWorkshopApp() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // For mobile sidebar
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [previousLayout, setPreviousLayout] = useState<Pick<CardData, 'id' | 'workshopLayout'>>()
-  const changeLayout = (layout: CardData['workshopLayout']) => {
-    setPreviousLayout({ id: cardData.id, workshopLayout: cardData.workshopLayout })
-    setCardData({ ...cardData, workshopLayout: layout })
-  }
 
   const handleResetCard = () => {
     if (confirm("确定要重置当前卡牌的数据为默认模板吗？未保存的更改将会丢失。")) {
@@ -142,7 +135,8 @@ export function CardWorkshopApp() {
       alert("本地保存失败。请检查存储权限、剩余空间或其他窗口的修改。请先导出 JSON 备份。");
       return;
     }
-    setCardData(current => current === cardData ? dataToSave : current);
+    savedCard.current=result.card
+    setCardData(current => current === cardData ? result.card : current);
     setLibrary(result.library);
     setShowSaveOptions(false);
     alert("已保存到本地库");
@@ -166,8 +160,10 @@ export function CardWorkshopApp() {
 
   const handleEdit = (item: LibraryItem) => {
     try {
-      setCardData(readCard(item.data, () => item.id || uuid()));
-      setPreviousLayout(undefined);
+      const opened=readCard(item.data, () => item.id || uuid())
+      savedCard.current=library.some(row=>row.id===opened.id)?opened:undefined
+      setCardData(opened);
+      setRevision(n=>n+1);
     } catch (error) { alert(String(error)); return; }
     setCurrentTool(item.data.type);
     setSelectedLibItem(null);
@@ -182,14 +178,14 @@ export function CardWorkshopApp() {
   const handleDeleteFromLibrary = async (id: string) => {
     if (!confirm("确定从本地和公共卡库删除此卡？引用它的卡组将缺少此卡。")) return;
     try {
-      const { remaining, synced } = await deleteFromLibrary(id);
+      const { remaining, synced } = await deleteFromLibrary(id,library.find(item=>item.id===id)?.updatedAt??null);
       setLibrary(remaining);
       void synced.catch(() => alert('本地已删除，公共卡库删除失败。请检查公共卡库。'));
       if (selectedLibItem?.id === id) {
           setSelectedLibItem(null);
       }
     } catch {
-      alert('删除未完成。请检查本地卡库数据与存储权限。');
+      alert('删除未完成。请重新加载确认卡牌是否已被其他窗口修改，并检查存储权限。');
     }
   };
 
@@ -202,7 +198,7 @@ export function CardWorkshopApp() {
       const raw = file.name.toLowerCase().endsWith('.json') || file.type === 'application/json'
         ? JSON.parse(await file.text()) : await loadDataFromImage(file);
       const card = readCard(raw, uuid);
-      setPreviousLayout(undefined);
+      setRevision(n=>n+1);
       setCardData(card);
       setCurrentTool(card.type);
       setMode('editor');
@@ -228,6 +224,16 @@ export function CardWorkshopApp() {
 
   return (
     <>
+      <style>{`
+        [data-site-credits]{position:static!important;padding:10px}
+        @media(max-width:639px){
+          .wc-header{flex-wrap:nowrap;padding:6px 8px}
+          .wc-header>div{gap:4px}
+          .wc-header button,.wc-header a{padding:8px}
+          .wc-header>div:first-child>div{display:none}
+          .wc-header button span{white-space:nowrap}
+        }
+      `}</style>
       {/* 1. Portal Mode */}
       {mode === 'portal' && (
         <PortalView 
@@ -254,7 +260,7 @@ export function CardWorkshopApp() {
 
       {/* 3. Editor Mode */}
       {mode === 'editor' && (
-        <div className="flex h-screen bg-parchment-50 dark:bg-obsidian-950 overflow-hidden transition-colors duration-300">
+        <div className="flex h-[100dvh] bg-parchment-50 dark:bg-obsidian-950 overflow-hidden transition-colors duration-300">
           <aside className={`hidden md:flex flex-col border-r border-parchment-200 dark:border-obsidian-600 bg-parchment-50/95 dark:bg-obsidian-900/90 backdrop-blur-md transition-all duration-300 ${isSidebarOpen ? 'w-64' : 'w-20'}`}>
             <div className="p-4 flex items-center justify-between border-b border-parchment-200 dark:border-obsidian-600 h-16">
               <button onClick={goHome} className={`flex items-center gap-2 font-serif font-bold text-blue-900 dark:text-amber-500 overflow-hidden whitespace-nowrap ${!isSidebarOpen && 'hidden'}`}>
@@ -308,8 +314,8 @@ export function CardWorkshopApp() {
             </div>
           </aside>
 
-          <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
-            <header className="h-16 flex items-center justify-between px-4 md:px-8 border-b border-parchment-200 dark:border-obsidian-600 bg-parchment-50/80 dark:bg-obsidian-900/80 backdrop-blur-sm z-20">
+          <main className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative">
+            <header className="wc-header min-h-14 shrink-0 py-2 flex flex-wrap items-center justify-between px-2 md:px-5 border-b border-parchment-200 dark:border-obsidian-600 bg-parchment-50/80 dark:bg-obsidian-900/80 backdrop-blur-sm z-20">
               <div className="flex items-center gap-4">
                   <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-slate-600 dark:text-zinc-400">
                     <Menu size={24} />
@@ -341,16 +347,16 @@ export function CardWorkshopApp() {
                     title="重置当前卡牌内容为初始默认模板"
                   >
                     <RotateCcw size={14} />
-                    <span>重置</span>
+                    <span className="hidden sm:inline">重置</span>
                   </button>
                   <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/png,application/json" className="hidden" />
-                  <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors shadow-sm">
+                  <button aria-label="导入卡牌" onClick={() => fileInputRef.current?.click()} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors shadow-sm">
                     <Upload size={14} />
-                    <span>导入卡牌</span>
+                    <span className="hidden sm:inline">导入卡牌</span>
                   </button>
-                  <button onClick={exportJson} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors shadow-sm">
+                  <button aria-label="导出 JSON" onClick={exportJson} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors shadow-sm">
                     <FileJson size={14} />
-                    <span>导出 JSON</span>
+                    <span className="hidden sm:inline">导出 JSON</span>
                   </button>
                   <button onClick={handleSaveClick} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-amber-600 border border-blue-600 dark:border-amber-600 rounded-md hover:bg-blue-700 dark:hover:bg-amber-700 transition-colors shadow-sm">
                     <Save size={14} />
@@ -359,53 +365,7 @@ export function CardWorkshopApp() {
               </div>
             </header>
 
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth">
-              <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 pb-24 lg:pb-8">
-                <div className="min-w-0 lg:col-span-7 space-y-6">
-                  <LayoutControls mode={printing=>{setPreviousLayout(undefined);setCardData(switchMode(cardData,printing))}} key={cardData.id} data={cardData} edit={changeLayout}
-                    artwork={(key,src) => setCardData(old => ({ ...old, [key]:src,
-                      workshopLayout:key==='workshopBack' && old.workshopLayout && old.workshopLayout.showBack===undefined
-                        ? {...old.workshopLayout,showBack:true} : old.workshopLayout }))}
-                    undo={previousLayout?.id === cardData.id ? () => {
-                      setCardData({ ...cardData, workshopLayout: previousLayout.workshopLayout })
-                      setPreviousLayout(undefined)
-                    } : undefined}
-                    blank={() => {
-                      if (confirm('新建空白卡？未保存的内容会丢失。')) setCardData(blankCard(cardData.type, uuid()))
-                    }}
-                    compare={<div className="flex flex-wrap gap-4 overflow-auto items-start" style={{justifyContent:'safe center'}}>
-                      <div className="shrink-0">V3 原貌<div className="text-base"><CardPreview data={cardData} elementId="compare-original" /></div></div>
-                      <div className="shrink-0">V4 预览<CardPreview data={{ ...cardData, workshopLayout: { version: 4 } }} elementId="compare-upgrade" /></div>
-                    </div>} />
-                  <div className="bg-white dark:bg-zinc-900/50 rounded-xl border border-slate-200 dark:border-zinc-800 p-6 shadow-sm">
-                      <CardEditor library={library} data={cardData} onChange={setCardData} />
-                  </div>
-                </div>
-
-                <div className="hidden lg:block lg:col-span-5 relative min-w-0">
-                  <div className="sticky top-6 flex flex-col items-center gap-6">
-                    <div className="max-w-full overflow-auto rounded-lg shadow-2xl">
-                      <CardPreview data={cardData} onLayout={changeLayout} elementId="preview-editor" />
-                    </div>
-                    
-                    <div className="flex w-full gap-4 max-w-[400px]">
-                       <button onClick={() => copyImageToClipboard('preview-editor')} className="flex-1 flex items-center justify-center gap-2 py-3 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-700 transition-colors font-medium shadow-sm">
-                         复制图片
-                       </button>
-                       <button onClick={() => saveCardAsImage('preview-editor', cardData, cardData.name)} className="flex-1 flex items-center justify-center gap-2 py-3 bg-blue-600 dark:bg-amber-600 text-white rounded-lg hover:bg-blue-700 dark:hover:bg-amber-700 transition-colors font-medium shadow-md">
-                         下载卡牌
-                       </button>
-                     </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:hidden fixed bottom-6 right-6 z-30">
-              <button onClick={() => setShowMobilePreview(true)} className="px-6 py-4 bg-blue-600 dark:bg-amber-600 text-white rounded-full shadow-xl shadow-blue-900/30 dark:shadow-amber-900/30 hover:scale-105 transition-transform font-bold text-sm">
-                展开卡牌预览
-              </button>
-            </div>
+            <Workbench key={cardData.id+':'+revision} data={cardData} saved={cardData===savedCard.current} library={library} change={setCardData} newId={uuid}/>
           </main>
 
           {isMobileMenuOpen && (
@@ -441,26 +401,6 @@ export function CardWorkshopApp() {
                     ))}
                 </div>
               </div>
-            </div>
-          )}
-
-          {showMobilePreview && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:hidden">
-                <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setShowMobilePreview(false)}></div>
-                <div className="relative z-10 animate-in zoom-in-95 duration-200 max-w-full max-h-[90vh] overflow-auto bg-white dark:bg-zinc-900 p-2 rounded-lg">
-                    <button onClick={() => setShowMobilePreview(false)} className="sticky z-20 top-0 bg-zinc-900 text-white p-2">
-                      <X size={32} />
-                    </button>
-                    <CardPreview data={cardData} onLayout={changeLayout} elementId="preview-mobile" />
-                    <div className="flex gap-4 mt-6 justify-center">
-                        <button onClick={() => copyImageToClipboard('preview-mobile')} className="bg-white text-slate-900 px-6 py-3 rounded-full font-bold shadow-lg flex items-center gap-2">
-                            <Copy size={18} /> 复制
-                        </button>
-                        <button onClick={() => saveCardAsImage('preview-mobile', cardData, cardData.name)} className="bg-blue-600 dark:bg-amber-600 text-white px-6 py-3 rounded-full font-bold shadow-lg flex items-center gap-2 transition-colors">
-                            <Download size={18} /> 保存
-                        </button>
-                    </div>
-                </div>
             </div>
           )}
 

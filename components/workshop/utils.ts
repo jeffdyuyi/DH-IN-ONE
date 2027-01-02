@@ -212,21 +212,25 @@ export function downloadFile(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-async function encodePng(canvas: HTMLCanvasElement, data: CardData) {
-  const image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+export type ImageFormat = 'png'|'pure'|'webp'
+
+async function encodeFace(canvas: HTMLCanvasElement, data: CardData, format:ImageFormat) {
+  const image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, format==='webp'?'image/webp':'image/png',.94));
   if (!image) throw new Error('图片数据生成失败');
+  if(format==='webp' && image.type!=='image/webp')throw new Error('浏览器不支持 WebP')
+  if(format!=='png')return image
   return new Blob([image, SEPARATOR, JSON.stringify(data)], { type: 'image/png' });
 }
 
 // Keep long electronic cards at full resolution. Every slice remains independently editable.
-export async function cardPngs(elementId:string,data:CardData) {
+export async function cardPngs(elementId:string,data:CardData,format:ImageFormat='png') {
   const el=document.getElementById(elementId)
   if (!el) throw new Error('找不到卡牌预览')
   await document.fonts.ready
   if (el.offsetHeight <= 4800) {
     const canvas=await generateCanvas(elementId)
     if (!canvas) throw new Error('图片生成初始化失败')
-    return [await encodePng(canvas,data)]
+    return [await encodeFace(canvas,data,format)]
   }
   await Promise.all(Array.from(el.querySelectorAll('img'),img=>img.decode()))
   el.dispatchEvent(new Event('workshop:measure'))
@@ -236,32 +240,35 @@ export async function cardPngs(elementId:string,data:CardData) {
   for(let y=0;y<height;y+=3200){
     const canvas=await html2canvas(el,{scale:3,useCORS:true,logging:false,backgroundColor:null,
       y,width:el.offsetWidth,height:Math.min(3200,height-y)})
-    pages.push(await encodePng(canvas,data))
+    pages.push(await encodeFace(canvas,data,format))
   }
   return pages
 }
 
-export function pngName(name:string,index:number,total:number) {
-  return name+(total>1?'-'+String(index+1).padStart(3,'0'):'')+'.png'
+export function pngName(name:string,index:number,total:number,format:ImageFormat='png') {
+  return name+(total>1?'-'+String(index+1).padStart(3,'0'):'')+(format==='webp'?'.webp':'.png')
 }
 
-export const saveCardAsImage = async (elementId: string, data: CardData, filename: string) => {
+export const editablePngWarning = '可编辑 PNG 会嵌入完整卡牌数据，包括未显示的插画、图标和卡背。收件人可以提取这些素材。公开分享建议使用纯图片 PNG 或 WebP。'
+
+export const saveCardAsImage = async (elementId: string, data: CardData, filename: string, format:ImageFormat='png') => {
+  if(format==='png' && !confirm(editablePngWarning+'\n继续下载可编辑 PNG？'))return
   const back = document.getElementById(elementId)?.dataset.face === 'back';
   try {
     const name=(filename||'card').replace(/[\\/:*?"<>|\s]+/g,'_')+(back?'_背面':'')
-    const parts=await cardPngs(elementId,data)
+    const parts=await cardPngs(elementId,data,format)
     const root=document.getElementById(elementId)
     const both=root?.closest('[data-continued]')
-    if(parts.length===1 && !both) downloadFile(parts[0],name+'.png')
+    if(parts.length===1 && !both) downloadFile(parts[0],pngName(name,0,1,format))
     else {
       const zip=new (await import('jszip')).default()
-      parts.forEach((blob,i)=>zip.file(pngName(name,i,parts.length),blob))
+      parts.forEach((blob,i)=>zip.file(pngName(name,i,parts.length,format),blob))
       const base=(filename||'card').replace(/[\\/:*?"<>|\s]+/g,'_')
       if(both && root){
         root.dispatchEvent(new Event('workshop:flip'))
         try {
-          const other=await cardPngs(elementId,data)
-          other.forEach((blob,i)=>zip.file(pngName(base+(back?'':'_背面'),i,other.length),blob))
+          const other=await cardPngs(elementId,data,format)
+          other.forEach((blob,i)=>zip.file(pngName(base+(back?'':'_背面'),i,other.length,format),blob))
         } finally { root.dispatchEvent(new Event('workshop:flip')) }
       }
       downloadFile(await zip.generateAsync({type:'blob'}),base+'.zip')
@@ -371,14 +378,14 @@ export function syncWorkshopCard(card: CardData) {
 export async function saveToLibrary(card: CardData, expected?: number|null) {
   try {
     const library = await writeLibrary(card.id,card,expected)
-    return { library, synced: syncWorkshopCard(card) }
+    return { library, card:library.find(item=>item.id===card.id)!.data, synced: syncWorkshopCard(card) }
   } catch (e) {
     console.error('[Workshop] Local save failed',e)
     return undefined
   }
 }
 
-export async function deleteFromLibrary(id:string) {
-  const remaining = await writeLibrary(id)
+export async function deleteFromLibrary(id:string, expected:number|null) {
+  const remaining = await writeLibrary(id,undefined,expected)
   return { remaining, synced: vaultStorage.deleteCard(id) }
 }

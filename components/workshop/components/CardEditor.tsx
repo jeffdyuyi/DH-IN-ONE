@@ -72,6 +72,9 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
   
   const handleChange = (field: string, value: any) => {
     let newData = { ...data, [field]: value } as CardData;
+    if (field==='icon' && data.workshopLayout?.badge) {
+      newData.workshopLayout = {...data.workshopLayout, badge:value?'upload':undefined}
+    }
     // Auto-update name for Material
     if (data.type === CardType.MATERIAL && (field === 'source' || field === 'part')) {
         const source = field === 'source' ? value : (data as MaterialData).source;
@@ -706,7 +709,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
               </div>
 
               <div className="flex items-center gap-2">
-                <ArtworkInput label="上传图标" ratio={1} limit={384} onChange={src=>handleChange('icon',src)}/>
+                <ArtworkInput slot="icon" label="上传图标" ratio={1} limit={384} onChange={src=>handleChange('icon',src)}/>
                 {cw.icon && (
                   <button
                     type="button"
@@ -867,7 +870,7 @@ const CardEditor: React.FC<Props> = ({ data, onChange, library }) => {
               </div>
 
               <div className="flex items-center gap-2">
-                <ArtworkInput label="上传图标" ratio={1} limit={384} onChange={src=>handleChange('icon',src)}/>
+                <ArtworkInput slot="icon" label="上传图标" ratio={1} limit={384} onChange={src=>handleChange('icon',src)}/>
                 {eg.icon && (
                   <button
                     type="button"

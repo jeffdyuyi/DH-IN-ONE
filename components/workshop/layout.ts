@@ -22,14 +22,62 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const optionalInt = (n: unknown, min: number, max: number) =>
   n === undefined || (typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max)
 
+// Missing settings are resolved at display time, never written on opening a card.
+export const defaultLayout: CardLayout = {version:4}
+export const frames = {classic:'经典',scroll:'羊皮卷',crest:'纹章',rune:'奥术',archive:'档案',gear:'魔导机械',tech:'工业切角',line:'极简',none:'无框'}
+export const themes = {
+  classic:['经典','#ffffff','#174870','classic'],
+  clear:['清晰阅读','#ffffff','#174870','line'],
+  ink:['低墨','#ffffff','#111111','line'],
+  neon:['爽博朋克','#081326','#40f2f5','line'],
+  parchment:['羊皮手稿','#fbf1d9','#79401f','scroll'],
+  royal:['皇家纹章','#f9f6ed','#183765','crest'],
+  arcane:['奥术秘典','#201836','#f6d69c','rune'],
+  forest:['森林秘境','#f2f6e9','#215c43','scroll'],
+  calamity:['赤红灾厄','#271a20','#ffa59a','crest'],
+  archive:['调查档案','#f6f4ee','#8b3028','archive'],
+  industrial:['赛博工业','#141719','#ffe342','tech'],
+  tactical:['战术终端','#0b2031','#78e2fd','gear'],
+  custom:['自定义','#fffaf0','#864320','line']
+} as const satisfies Record<NonNullable<CardLayout['theme']>, readonly [string,string,string,NonNullable<CardLayout['frameStyle']>]>
+
+export const ornamentFields = {
+  frameWidth:['线宽',1,6,1],frameInset:['边框内缩',0,16,5],
+  cornerSize:['角饰大小',8,40,16],cornerOpacity:['角饰不透明度',0,100,90],
+  badgeSize:['徽章大小',14,48,24],badgeOpacity:['徽章不透明度',10,100,100],
+  markX:['水印横向位置',0,100,50],markY:['水印纵向位置',0,100,50],
+  markSize:['水印宽度占比',10,90,50],markAngle:['水印旋转',-180,180,0],markOpacity:['水印不透明度',1,15,5]
+} as const
+
+export const finishes = {plain:'普通纸张',vellum:'羊皮纸',frost:'磨砂',metal:'金属',gold:'烫金',silver:'银箔',pearl:'珠光',laser:'镭射',holo:'全息',scan:'扫描线'}
+export const surfaces = {paper:'背景',edge:'边框',title:'标题',badge:'图标',art:'插画'}
+export const backs = {label:'分类文字',theme:'主题卡背',badge:'分类徽章',deck:'卡组统一',image:'自定义图片',mix:'自定义组合',blank:'空白'}
+
+export function themeKey(l:CardLayout){
+  return l.theme && Object.hasOwn(themes,l.theme)?l.theme:'classic'
+}
+
 export function validLayout(v: unknown): v is CardLayout {
   if (record(v) && ['continueBack','showArt','showIcon','showBack'].some(k=>v[k] !== undefined && typeof v[k] !== 'boolean')) return false
   if (record(v) && v.printMode !== undefined && typeof v.printMode !== 'boolean') return false
   if (!record(v) || v.version !== 4 || (v.fixed !== undefined && typeof v.fixed !== 'boolean')) return false
-  if (v.theme !== undefined && (typeof v.theme !== 'string' || !['classic','clear','ink','neon','custom'].includes(v.theme))) return false
+  for(const [key,choices] of Object.entries({surface:surfaces,backMode:backs})){
+    const val=v[key]
+    if(val!==undefined && (typeof val!=='string'||!Object.hasOwn(choices,val)))return false
+  }
+  if(!optionalInt(v.strength,0,100)||!optionalInt(v.angle,0,360)||!optionalInt(v.density,1,10)||
+    [v.finishOff,v.dynamic].some(x=>x!==undefined&&typeof x!=='boolean')||
+    v.sheen!==undefined&&(typeof v.sheen!=='string'||!/^#[a-f0-9]{6}$/i.test(v.sheen))||
+    v.backText!==undefined&&(typeof v.backText!=='string'||v.backText.length>60))return false
+  if ([v.theme,v.finish].some(id=>id!==undefined&&(typeof id!=='string'||!id.trim()||id.length>80))) return false
+  if ([v.frameStyle,v.cornerStyle].some(f=>f!==undefined && (typeof f!=='string'||!Object.hasOwn(frames,f)))) return false
+  if (v.badge !== undefined && (typeof v.badge!=='string' || v.badge.length>80)) return false
+  if (v.badgePlace !== undefined && (typeof v.badgePlace!=='string'||!['top','title','seal','footer'].includes(v.badgePlace))) return false
+  if (![v.watermark,v.backBadge].every(b=>b===undefined||typeof b==='boolean') || !optionalInt(v.corners,0,15)) return false
+  if (!Object.entries(ornamentFields).every(([key,[,min,max]])=>optionalInt(v[key],min,max))) return false
   if (v.faceFont !== undefined && (typeof v.faceFont !== 'string' || !['serif','sans-serif'].includes(v.faceFont))) return false
   if (v.border !== undefined && (typeof v.border !== 'string' || !['solid','double','none'].includes(v.border))) return false
-  if ([v.paper,v.accent].some(c=>c!==undefined && (typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c)))) return false
+  if ([v.paper,v.accent,v.frameColor,v.badgeColor,v.markColor].some(c=>c!==undefined && (typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c)))) return false
   const size = v.printSize
   if (size !== undefined && (!record(size) || ![size.width,size.height].every(n=>typeof n==='number' && n>=20 && n<=297))) return false
   if (!fields.every(k => optionalInt(v[k], layoutFields[k][1], layoutFields[k][2]))) return false
@@ -79,6 +127,9 @@ export function blankCard(type: CardType, id: string): CardData {
 
 export function cardWarnings(data: CardData) {
   const issues: string[] = []
+  const l=data.workshopLayout
+  if(l?.theme && themeKey(l)!==l.theme)issues.push('缺少主题 '+l.theme+'，暂用经典主题')
+  if(l?.finish && !Object.hasOwn(finishes,l.finish))issues.push('缺少材质 '+l.finish+'，暂用普通纸张')
   if (!data.name?.trim()) issues.push('未填写名称')
   if (data.type === CardType.DOMAIN) {
     const domain = data as DomainData
@@ -97,8 +148,8 @@ export function cardWarnings(data: CardData) {
 }
 
 export function switchMode(card:CardData, printing:boolean):CardData {
-  const current=card.workshopLayout
-  if (!current || !!current.printMode===printing) return card
+  const current=card.workshopLayout ?? defaultLayout
+  if (!!current.printMode===printing) return card
   const next=card.workshopAlternate ?? {...current, fixed:false, height:undefined, body:undefined}
   return {...card,workshopLayout:{...next,printMode:printing},workshopAlternate:current}
 }
@@ -124,10 +175,12 @@ export function fitCard(root: HTMLElement, layout: CardLayout, type: CardType) {
     root.style.setProperty('--dh-body', (layout.body ?? body) + 'px')
   }
   let size = layout.printMode ? Math.max(12,Math.round(10*pixelsPerPoint)) : base.body
+  delete root.dataset.compact
   apply(base.gap,size)
   root.style.removeProperty('--dh-fit-leading')
   root.style.removeProperty('--dh-fit-art')
   if (layout.printMode && (exceeds() || conflicts().length)) {
+    root.dataset.compact='true'
     const compact = Math.min(base.gap,2)
     apply(compact,size)
     if (!layout.leading && exceeds()) root.style.setProperty('--dh-fit-leading','1.2')

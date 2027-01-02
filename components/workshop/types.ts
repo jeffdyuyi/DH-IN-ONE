@@ -41,7 +41,38 @@ export interface CardLayout {
   showBack?: boolean;
   continueBack?: boolean;
   version: 4;
-  theme?: 'classic' | 'clear' | 'ink' | 'neon' | 'custom';
+  finish?: 'plain'|'vellum'|'frost'|'metal'|'gold'|'silver'|'pearl'|'laser'|'holo'|'scan'
+  finishOff?: boolean
+  dynamic?: boolean
+  surface?: 'paper'|'edge'|'title'|'badge'|'art'
+  strength?: number
+  angle?: number
+  density?: number
+  sheen?: string
+  backMode?: 'label'|'theme'|'badge'|'deck'|'image'|'mix'|'blank'
+  backText?: string
+  theme?: 'classic' | 'clear' | 'ink' | 'neon' | 'custom' | 'parchment' | 'royal' | 'arcane' | 'forest' | 'calamity' | 'archive' | 'industrial' | 'tactical';
+  frameStyle?: 'classic' | 'scroll' | 'crest' | 'rune' | 'archive' | 'gear' | 'tech' | 'line' | 'none';
+  frameColor?: string;
+  frameWidth?: number;
+  frameInset?: number;
+  corners?: number;
+  cornerStyle?: CardLayout['frameStyle'];
+  cornerSize?: number;
+  cornerOpacity?: number;
+  badge?: string;
+  badgeColor?: string;
+  badgeSize?: number;
+  badgeOpacity?: number;
+  badgePlace?: 'top' | 'title' | 'seal' | 'footer';
+  watermark?: boolean;
+  markX?: number;
+  markY?: number;
+  markSize?: number;
+  markOpacity?: number;
+  markAngle?: number;
+  markColor?: string;
+  backBadge?: boolean;
   paper?: string;
   accent?: string;
   faceFont?: 'serif' | 'sans-serif';
@@ -63,7 +94,12 @@ export interface CardLayout {
   regions?: Record<number, { height?: number; back?: boolean; size?: number }>;
 }
 
+// Local-only sources survive immutable edits, but never enter JSON, PNG or clipboard data.
+export const originals = Symbol('workshop originals')
+export type ImageSlot = 'workshopArt'|'workshopBack'|'icon'
 export interface BaseCardData {
+  [originals]?: Partial<Record<ImageSlot,string>>;
+  icon?: string;
   workshopAlternate?: CardLayout;
   workshopArt?: string;
   workshopBack?: string;
@@ -327,7 +363,6 @@ export interface PriceListData extends BaseCardData {
 }
 
 export interface CyberwareData extends BaseCardData {
-  icon?: string;         // 正方形图标 (Base64/URL，留空则自动提取4字汉字)
   tier: string;          // 位阶: T1, T2, T3...
   cyberType: string;     // 类型: 植入体, 仿生件, 时尚件, 外置设备, 消耗品, 自定义...
   zone: string;          // 安装部位: 上肢, 下肢, 躯干, 头部, 自定义 (可留空)
@@ -357,7 +392,6 @@ export interface ExternalGearData extends BaseCardData {
   restriction: string;       // 限制与前置条件 (可选)
   tag: string;               // 特殊标签 (如【军规级】)
   cost: string;              // 费用/价格
-  icon?: string;             // 装备专属正方形图标数据/URL
   // 基础作战属性 (无需激活直接生效)
   trait?: string;            // 关联属性: 敏捷/力量/灵巧/本能/风度/知识
   range?: string;            // 攻击距离: 近战/邻近/近距离/远距离/极远

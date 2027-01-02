@@ -48,7 +48,7 @@ const LibraryDetailModal: React.FC<Props> = ({ item, onClose, onEdit, onCopy, on
             </button>
 
             <div className="flex-1 bg-slate-200 dark:bg-zinc-900/50 flex items-center justify-center p-8 overflow-y-auto">
-               <div className={item.data.workshopLayout ? "max-w-full my-auto" : "shadow-2xl shadow-black/30 rounded-lg overflow-hidden scale-90 sm:scale-100"}>
+               <div className="max-w-full my-auto">
                   <CardPreview data={item.data} elementId="preview-library" />
                </div>
             </div>
@@ -78,7 +78,7 @@ const LibraryDetailModal: React.FC<Props> = ({ item, onClose, onEdit, onCopy, on
                            <Copy size={16} /> 复制图片
                         </button>
                         <button onClick={() => saveCardAsImage('preview-library', item.data, item.data.name)} className="flex items-center justify-center gap-2 py-2.5 bg-blue-100 dark:bg-amber-900/30 text-blue-700 dark:text-amber-500 hover:bg-blue-200 dark:hover:bg-amber-900/50 rounded-lg text-sm font-bold transition-colors">
-                           <Download size={16} /> 下载图片
+                           <Download size={16} /> 下载可编辑 PNG
                         </button>
                      </div>
                      {isFvttCompatible(item.data.type) && (

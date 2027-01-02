@@ -30,7 +30,7 @@ export function parseInline(text: string): React.ReactNode[] {
   // 2. **bold**
   // 3. *italic*
   // 4. ~~strikethrough~~
-  const regex = /(\[([^\]]+)\]\{([^\}]+)\})|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(~~([^~]+)~~)/g;
+  const regex = /(\[([^\]]+)\]\{([^\}]+)\})|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(~~([^~]+)~~)|(\b\d{1,3}[dD]\d{1,3}(?:[+-]\d{1,3})?|\d{1,4}(?:\.\d{1,2})?\s?(?:米|厘米|毫米|公斤|千克|分钟|小时|回合|金币|英尺))/g;
 
   const result: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -44,7 +44,9 @@ export function parseInline(text: string): React.ReactNode[] {
       result.push(text.slice(lastIndex, index));
     }
 
-    if (match[1]) {
+    if (match[10]) {
+      result.push(<span key={index} className="whitespace-nowrap">{match[10]}</span>);
+    } else if (match[1]) {
       // Custom styling [text]{css-rules}
       const innerText = match[2];
       const styleStr = match[3];

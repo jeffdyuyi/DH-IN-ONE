@@ -1,12 +1,13 @@
 import { CardData, CardLayout, CardType, LibraryItem } from './types'
 import { TOOL_CONFIG, DEFAULT_VALUES } from './constants'
 import { readLibrary } from './library'
-import { readCard, validLayout } from './layout'
+import { defaultLayout, readCard, validLayout } from './layout'
 import { loadDataFromImage, saveToLibrary, syncWorkshopCard } from './utils'
 
 export type Group = {
   id: string; name: string; author: string; source: string; version: string
   ids: string[]
+  suites?: {ids:string[]; layout:CardLayout; backId?:string; override:boolean}[]
   styles: { ids: string[]; type: CardType; layout: CardLayout; override: boolean }[]
 }
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('')
@@ -19,6 +20,9 @@ export function groups(): Group[] {
   const list: Group[] = JSON.parse(localStorage.getItem(groupKey) ?? '[]')
   if (!Array.isArray(list) || !list.every(g => g && [g.name,g.id,g.source,g.author,g.version].every(k=>typeof k==='string')
     && Array.isArray(g.ids) && g.ids.every((id: unknown) => typeof id === 'string')
+    && (g.suites===undefined || (Array.isArray(g.suites) && g.suites.every(s=>s && validLayout(s.layout) &&
+      Array.isArray(s.ids) && s.ids.every((id:unknown)=>typeof id==='string') && typeof s.override==='boolean' &&
+      (s.backId===undefined||typeof s.backId==='string'))))
     && Array.isArray(g.styles) && g.styles.every(s => s && validLayout(s.layout) && Array.isArray(s.ids))))
     throw new Error('卡组索引异常，已保留原数据')
   return list
@@ -29,7 +33,8 @@ export function saveGroup(group: Group, previous: Group[], remove = false) {
   if (JSON.stringify(previous) !== JSON.stringify(current)) throw new Error('卡组已在其他窗口修改，请重新打开')
   if (!remove && !group.name.trim()) throw new Error('请填写卡组名称')
   const next = current.filter(g => g.id !== group.id)
-  if (!remove) next.push({ ...group, styles: group.styles.map(s=>({...s,ids:s.ids.filter(id=>group.ids.includes(id))})).filter(s=>s.ids.length) })
+  const kept = <T extends {ids:string[]}>(items:T[])=>items.map(s=>({...s,ids:s.ids.filter(id=>group.ids.includes(id))})).filter(s=>s.ids.length)
+  if (!remove) next.push({ ...group, styles:kept(group.styles),suites:kept(group.suites??[]) })
   localStorage.setItem(groupKey, JSON.stringify(next))
   return next
 }
@@ -41,10 +46,48 @@ export function applyStyle(group: Group, ids: string[], preset?: Omit<Group['sty
   return { ...group, styles }
 }
 
-export function forGroup(card: CardData, group: Group): CardData {
+export function styleOnly(source:CardLayout):CardLayout {
+  const result:CardLayout={version:4}
+  for(const key of ['theme','paper','accent','faceFont','border','frameStyle','frameColor','frameWidth','frameInset',
+    'corners','cornerStyle','cornerSize','cornerOpacity','badge','badgeColor','badgeSize','badgeOpacity','badgePlace',
+    'watermark','markX','markY','markSize','markAngle','markOpacity','markColor','backBadge','showIcon','finish','finishOff','surface','strength','density','angle','dynamic','sheen','backMode','backText'] as const){
+    if(source[key]!==undefined && !(key==='badge'&&source.badge==='upload'))Object.assign(result,{[key]:source[key]})
+  }
+  return result
+}
+
+export function applySuite(group:Group,ids:string[],suite?:Omit<NonNullable<Group['suites']>[number],'ids'>):Group{
+  const chosen=new Set(ids)
+  const suites=(group.suites??[]).map(s=>({...s,ids:s.ids.filter(id=>!chosen.has(id))})).filter(s=>s.ids.length)
+  if(suite)suites.push({...suite,ids:[...chosen]})
+  return {...group,suites}
+}
+
+export function forGroup(card:CardData,group:Group,library?:Map<string,LibraryItem>):CardData{
+  const styled=withPreset(card,group)
+  const suite=group.suites?.find(s=>s.ids.includes(card.id))
+  const named=(layout:CardLayout)=>layout.backMode==='deck'&&!layout.backText?{...layout,backText:group.name.slice(0,60)}:layout
+  const base=suite && styleOnly(suite.layout)
+  const back=suite?.backId && library?.get(suite.backId)?.data.workshopBack
+  const replaceBack=!!back && (suite?.override||!styled.workshopBack)
+  function apply(own:CardLayout=defaultLayout):CardLayout{
+    if(!suite||!base)return named(own)
+    const merged:CardLayout=suite.override ? {...own,...base} :
+      {...base,...Object.fromEntries(Object.entries(own).filter(([,v])=>v!==undefined))}
+    if(replaceBack && (suite.override||!own.backMode))merged.backMode='image'
+    return named(merged)
+  }
+  if(!suite && styled.workshopLayout?.backMode!=='deck' && styled.workshopAlternate?.backMode!=='deck')return styled
+  return {...styled,
+    ...(suite||styled.workshopLayout?{workshopLayout:apply(styled.workshopLayout)}:{}),
+    ...(styled.workshopAlternate?{workshopAlternate:apply(styled.workshopAlternate)}:{}),
+    ...(back && replaceBack?{workshopBack:back}:{})}
+}
+
+function withPreset(card: CardData, group: Group): CardData {
   const entry = group.styles.find(s=>s.ids.includes(card.id))
-  const own = card.workshopLayout
-  if (!entry || !own || entry.type !== card.type || !group.ids.includes(card.id)) return card
+  const own = card.workshopLayout ?? defaultLayout
+  if (!entry || entry.type !== card.type || !group.ids.includes(card.id)) return card
   const base = entry.layout
   if (entry.override) return { ...card, workshopLayout: {...base,printMode:own.printMode} }
   // Cleared controls can still have an undefined property until JSON roundtrip.
@@ -130,7 +173,7 @@ export async function commit(row: Row, syncOnly = false) {
   const target = row.decision === 'copy' ? { ...card, id: uid() } : card
   const result = await saveToLibrary(target,library.find(i=>i.id===target.id)?.updatedAt??null)
   if (!result) throw new Error('本地写入失败')
-  return { ...result, card: target }
+  return result
 }
 
 const aliases: Record<string,string> = {
